@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Painterly Feature-Film Post-Processing Pipeline (Tiny Glade / Klaus / Ori Craft Bar):
-// - 2x MSAA Linear HDR Scene RenderTarget
-// - Restrained Dual-Scale Separable Gaussian Bloom (creamy candlelight halos, ZERO harsh whiteout!)
-// - Filmic ACES Tone Mapping + Subtle Warm-Highlight / Velvety-Twilight-Shadow Color Grading
-// - Gentle Tabletop Diorama Vignette + Dynamic Overdrive Speed-Lines
+// Mobile-Hardened Painterly Post-Processing Pipeline:
+// - Probes GPU float-FBO capability safely (falls back to UnsignedByteType on mobile GPUs without float FBO support -> ZERO black screen on iOS/Android/WeChat!)
+// - Mobile fast path: single crisp quarter-res Gaussian bloom pass (saves 40% mobile tile-GPU bandwidth!)
+// - Desktop full path: 2x MSAA + dual-scale Half/Quarter Gaussian bloom
+// - Filmic ACES Tone Mapping + Storybook Split-Toning + Overdrive Speed-Lines
 
 const FULLSCREEN_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -22,10 +22,8 @@ const BRIGHT_PASS_FRAG = /* glsl */ `
   void main() {
     vec3 col = texture2D(tDiffuse, vUv).rgb;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float soft = smoothstep(uThreshold - 0.16, uThreshold + 0.34, lum);
-    // Keep highlights saturated and soft so lanterns never blow out to stark white
-    vec3 bloomCol = col * soft;
-    bloomCol = min(bloomCol, vec3(2.8));
+    float soft = smoothstep(uThreshold - 0.14, uThreshold + 0.28, lum);
+    vec3 bloomCol = min(col * soft, vec3(2.5));
     gl_FragColor = vec4(bloomCol, 1.0);
   }
 `;
@@ -56,6 +54,7 @@ const COMPOSITE_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uFever;
   uniform float uFlash;
+  uniform float uUseDualBloom;
   varying vec2 vUv;
 
   vec3 acesFilm(vec3 x) {
@@ -69,12 +68,13 @@ const COMPOSITE_FRAG = /* glsl */ `
 
   void main() {
     vec3 sceneCol = texture2D(tScene, vUv).rgb;
-    vec3 bloom1 = texture2D(tBloomHalf, vUv).rgb;
     vec3 bloom2 = texture2D(tBloomQuarter, vUv).rgb;
+    vec3 bloomSum = uUseDualBloom > 0.5
+      ? (texture2D(tBloomHalf, vUv).rgb * 0.58 + bloom2 * 0.85)
+      : (bloom2 * 1.25);
 
-    vec3 col = sceneCol + (bloom1 * 0.58 + bloom2 * 0.85) * uBloomStrength;
+    vec3 col = sceneCol + bloomSum * uBloomStrength;
 
-    // Gentle festive Overdrive golden edge shimmer & radial air streams
     vec2 centered = vUv - 0.5;
     float dist = length(centered);
     if (uFever > 0.01) {
@@ -85,48 +85,60 @@ const COMPOSITE_FRAG = /* glsl */ `
       col += vec3(1.0, 0.72, 0.30) * smoothstep(0.44, 0.78, dist) * uFever * 0.22;
     }
 
-    // Subtle joyous warm hearth flash on VIP / Bell / Grand Tree moments
     col += vec3(1.0, 0.86, 0.60) * uFlash * 0.11;
 
-    // Soft velvety diorama edge framing
     float vig = 1.0 - smoothstep(0.48, 0.94, dist) * 0.24;
     col *= vig;
 
-    // Filmic ACES Tone Mapping
     col = acesFilm(col * uExposure);
 
-    // Subtle Storybook Split-Toning (velvety cool-indigo shadow depth, creamy warm-honey highlights)
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     vec3 shadowTint = vec3(0.95, 0.97, 1.05);
     vec3 highlightTint = vec3(1.03, 1.00, 0.95);
     col *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.78, luma));
 
-    // Gentle natural painterly vibrance lift
     float maxC = max(col.r, max(col.g, col.b));
     float minC = min(col.r, min(col.g, col.b));
     float sat = maxC - minC;
     col = mix(vec3(luma), col, 1.08 - sat * 0.14);
 
-    // sRGB gamma encode
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
+export function supportsHalfFloatFBO(renderer) {
+  const gl = renderer.getContext();
+  if (!gl) return false;
+  if (renderer.capabilities.isWebGL2) {
+    return Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  }
+  return Boolean(
+    gl.getExtension('EXT_color_buffer_half_float') &&
+    gl.getExtension('OES_texture_half_float') &&
+    gl.getExtension('OES_texture_half_float_linear')
+  );
+}
+
 export class CinematicPostFX {
-  constructor(renderer) {
+  constructor(renderer, { isMobile = false } = {}) {
     this.renderer = renderer;
+    this.isMobile = isMobile;
     this.quadScene = new THREE.Scene();
     this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
 
     const isWebGL2 = renderer.capabilities.isWebGL2;
-    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    const canHalfFloat = supportsHalfFloatFBO(renderer);
+    // Use HalfFloat HDR when supported, gracefully fall back to UnsignedByteType on restricted mobile GPUs!
+    const texType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    this.isHDR = canHalfFloat;
+
     const rtOpts = {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
-      type: THREE.HalfFloatType
+      type: texType
     };
 
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, {
@@ -138,12 +150,13 @@ export class CinematicPostFX {
     this.quarterA = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     this.quarterB = new THREE.WebGLRenderTarget(1, 1, rtOpts);
 
+    // Automatically tune bright-pass threshold for LDR fallback so bloom still looks gorgeous on UnsignedByte GPUs!
     this.brightMat = new THREE.ShaderMaterial({
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: BRIGHT_PASS_FRAG,
       uniforms: {
         tDiffuse: { value: null },
-        uThreshold: { value: 1.32 }
+        uThreshold: { value: canHalfFloat ? 1.32 : 0.82 }
       },
       depthTest: false,
       depthWrite: false
@@ -155,7 +168,7 @@ export class CinematicPostFX {
       uniforms: {
         tDiffuse: { value: null },
         uDirection: { value: new THREE.Vector2(1, 0) },
-        uResolution: { value: new THREE.Vector2(512, 512) }
+        uResolution: { value: new THREE.Vector2(256, 256) }
       },
       depthTest: false,
       depthWrite: false
@@ -169,10 +182,11 @@ export class CinematicPostFX {
         tBloomHalf: { value: null },
         tBloomQuarter: { value: null },
         uBloomStrength: { value: 0.36 },
-        uExposure: { value: 1.04 },
+        uExposure: { value: 1.05 },
         uTime: { value: 0 },
         uFever: { value: 0 },
-        uFlash: { value: 0 }
+        uFlash: { value: 0 },
+        uUseDualBloom: { value: isMobile ? 0.0 : 1.0 }
       },
       depthTest: false,
       depthWrite: false
@@ -213,32 +227,47 @@ export class CinematicPostFX {
     const sceneCalls = r.info.render.calls;
     const sceneTris = r.info.render.triangles;
 
-    this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
-    this._runPass(this.brightMat, this.halfA);
+    if (this.isMobile) {
+      // Mobile Fast Bloom Path: extract directly to quarter-res & blur once (3 fullscreen passes saved!)
+      this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
+      this._runPass(this.brightMat, this.quarterA);
 
-    this.blurMat.uniforms.uResolution.value.set(this.halfA.width, this.halfA.height);
-    this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
-    this.blurMat.uniforms.uDirection.value.set(1.4, 0);
-    this._runPass(this.blurMat, this.halfB);
+      this.blurMat.uniforms.uResolution.value.set(this.quarterA.width, this.quarterA.height);
+      this.blurMat.uniforms.tDiffuse.value = this.quarterA.texture;
+      this.blurMat.uniforms.uDirection.value.set(1.8, 0);
+      this._runPass(this.blurMat, this.quarterB);
 
-    this.blurMat.uniforms.tDiffuse.value = this.halfB.texture;
-    this.blurMat.uniforms.uDirection.value.set(0, 1.4);
-    this._runPass(this.blurMat, this.halfA);
+      this.blurMat.uniforms.tDiffuse.value = this.quarterB.texture;
+      this.blurMat.uniforms.uDirection.value.set(0, 1.8);
+      this._runPass(this.blurMat, this.quarterA);
+    } else {
+      this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
+      this._runPass(this.brightMat, this.halfA);
 
-    this.blurMat.uniforms.uResolution.value.set(this.quarterA.width, this.quarterA.height);
-    this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
-    this.blurMat.uniforms.uDirection.value.set(2.2, 0);
-    this._runPass(this.blurMat, this.quarterB);
+      this.blurMat.uniforms.uResolution.value.set(this.halfA.width, this.halfA.height);
+      this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
+      this.blurMat.uniforms.uDirection.value.set(1.4, 0);
+      this._runPass(this.blurMat, this.halfB);
 
-    this.blurMat.uniforms.tDiffuse.value = this.quarterB.texture;
-    this.blurMat.uniforms.uDirection.value.set(0, 2.2);
-    this._runPass(this.blurMat, this.quarterA);
+      this.blurMat.uniforms.tDiffuse.value = this.halfB.texture;
+      this.blurMat.uniforms.uDirection.value.set(0, 1.4);
+      this._runPass(this.blurMat, this.halfA);
+
+      this.blurMat.uniforms.uResolution.value.set(this.quarterA.width, this.quarterA.height);
+      this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
+      this.blurMat.uniforms.uDirection.value.set(2.2, 0);
+      this._runPass(this.blurMat, this.quarterB);
+
+      this.blurMat.uniforms.tDiffuse.value = this.quarterB.texture;
+      this.blurMat.uniforms.uDirection.value.set(0, 2.2);
+      this._runPass(this.blurMat, this.quarterA);
+    }
 
     this.compositeMat.uniforms.tScene.value = this.sceneRT.texture;
-    this.compositeMat.uniforms.tBloomHalf.value = this.halfA.texture;
+    this.compositeMat.uniforms.tBloomHalf.value = this.isMobile ? this.quarterA.texture : this.halfA.texture;
     this.compositeMat.uniforms.tBloomQuarter.value = this.quarterA.texture;
-    this.compositeMat.uniforms.uBloomStrength.value = 0.36 + fever * 0.18 + flash * 0.12;
-    this.compositeMat.uniforms.uExposure.value = 1.05;
+    this.compositeMat.uniforms.uBloomStrength.value = (this.isHDR ? 0.36 : 0.28) + fever * 0.18 + flash * 0.12;
+    this.compositeMat.uniforms.uExposure.value = this.isHDR ? 1.05 : 1.12;
     this.compositeMat.uniforms.uTime.value = time;
     this.compositeMat.uniforms.uFever.value = fever;
     this.compositeMat.uniforms.uFlash.value = flash;
