@@ -147,7 +147,33 @@ export class FestiveAudio {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    // Bulletproof iOS Safari & WeChat WebView audio unlock: play a silent 1-sample buffer inside user gesture!
+    if (!this._iosPrimed && this.ctx) {
+      this._iosPrimed = true;
+      try {
+        const silentBuf = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch (_) {}
+    }
     this.unlocked = true;
+  }
+
+  suspendForBackground() {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromBackground() {
+    if (this.ctx && this.ctx.state === 'suspended' && this.unlocked) {
+      this.ctx.resume().catch(() => {});
+      if (this.playingMusic) {
+        this.nextStepTime = this.ctx.currentTime + 0.06;
+      }
+    }
   }
 
   _createNoiseBuffer() {
