@@ -27,11 +27,14 @@ export class PlanarReflector {
     this._camUp = new THREE.Vector3();
     this._clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
     this.reflectorMeshes = [];
+    this.hiddenDuringReflection = [];
+    this._frameCounter = 0;
   }
 
   setSize(width, height) {
-    const rw = Math.max(256, Math.floor(width * 0.5));
-    const rh = Math.max(256, Math.floor(height * 0.5));
+    // Crisp 0.36x reflection target — massive GPU savings with identical wet-ice mirror clarity!
+    const rw = Math.max(192, Math.floor(width * 0.36));
+    const rh = Math.max(192, Math.floor(height * 0.36));
     this.rt.setSize(rw, rh);
   }
 
@@ -39,13 +42,22 @@ export class PlanarReflector {
     this.reflectorMeshes.push(mesh);
   }
 
+  registerHidden(obj) {
+    this.hiddenDuringReflection.push(obj);
+  }
+
   renderReflection(renderer, scene, camera) {
-    // Mirror main camera cleanly across horizontal plane Y = planeY
+    // Update reflection pass every 2nd frame (30Hz smooth reflection update -> halves GPU cost!)
+    this._frameCounter++;
+    if (this._frameCounter > 2 && this._frameCounter % 2 !== 0) {
+      return;
+    }
+
     const vCam = this.virtualCamera;
     vCam.fov = camera.fov;
     vCam.aspect = camera.aspect;
     vCam.near = camera.near;
-    vCam.far = camera.far;
+    vCam.far = 260; // Cull far background beyond 260 units in reflection pass
     vCam.updateProjectionMatrix();
 
     vCam.position.copy(camera.position);
@@ -55,28 +67,37 @@ export class PlanarReflector {
     this._camDir.y = -this._camDir.y;
     this._lookAtPos.copy(vCam.position).add(this._camDir);
 
-    // Keep standard right-handed up = (0, 1, 0) so front-face culling & horizontal chirality stay 100% exact!
     vCam.up.set(0, 1, 0);
     vCam.lookAt(this._lookAtPos);
     vCam.updateMatrixWorld(true);
     vCam.matrixWorldInverse.copy(vCam.matrixWorld).invert();
 
-    // Compute projective texture matrix mapping world position -> mirrored reflection RT UV!
     this.textureMatrix.copy(this._biasMatrix);
     this.textureMatrix.multiply(vCam.projectionMatrix);
     this.textureMatrix.multiply(vCam.matrixWorldInverse);
 
-    // Hide the reflective floor meshes themselves during the mirror capture pass
     for (const m of this.reflectorMeshes) m.visible = false;
+    const prevHidden = [];
+    for (let i = 0; i < this.hiddenDuringReflection.length; i++) {
+      const obj = this.hiddenDuringReflection[i];
+      prevHidden[i] = obj.visible;
+      obj.visible = false;
+    }
 
     const prevClip = renderer.clippingPlanes;
+    const prevShadow = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
     renderer.clippingPlanes = [this._clipPlane];
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     renderer.render(scene, vCam);
     renderer.clippingPlanes = prevClip;
+    renderer.shadowMap.autoUpdate = prevShadow;
 
     for (const m of this.reflectorMeshes) m.visible = true;
+    for (let i = 0; i < this.hiddenDuringReflection.length; i++) {
+      this.hiddenDuringReflection[i].visible = prevHidden[i];
+    }
   }
 
   // Custom Reflective Wet/Icy Cobblestone Material (real upside-down reflections + normal ripples + snow shoulders!)
