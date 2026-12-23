@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jingle Drop — 3D Christmas Gift Dash</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Game"></canvas>
+
+    <!-- Minimal Top HUD (live immediately, never blocks the 3D scene) -->
+    <header id="hud-top" class="hud-layer">
+      <div class="hud-left">
+        <div class="stat-pill score-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="score-value" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill gifts-pill">
+          <span class="stat-icon" aria-hidden="true">🎁</span>
+          <span id="gifts-value" class="stat-value">0</span>
+        </div>
+        <div id="combo-badge" class="combo-badge hidden">
+          <span id="combo-value">x2</span>
+          <span class="combo-label">COMBO</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="phase-banner" class="phase-pill">PINE LANE</div>
+        <div class="timer-shell">
+          <div class="timer-track">
+            <div id="timer-fill" class="timer-fill"></div>
+          </div>
+          <span id="timer-text" class="timer-text">45s</span>
+        </div>
+        <div id="fever-shell" class="fever-shell">
+          <div class="fever-track">
+            <div id="fever-fill" class="fever-fill"></div>
+          </div>
+          <span id="fever-label" class="fever-label">FEVER</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
+          <span id="mute-icon">🔊</span>
+          <span id="mute-text">SOUND</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Fever Banner -->
+    <div id="fever-banner" class="fever-banner hidden" aria-live="polite">
+      <span class="fever-sparkle">★</span>
+      <span>SANTA OVERDRIVE! TRIPLE GIFTS!</span>
+      <span class="fever-sparkle">★</span>
+    </div>
+
+    <!-- Floating World Popups Layer -->
+    <div id="popup-layer" class="popup-layer" aria-hidden="true"></div>
+
+    <!-- Integrated Play-on-Load Hint (auto-fades on first throw, never blocks interaction) -->
+    <div id="onboarding-hint" class="onboarding-hint">
+      <div class="hint-badge">
+        <span class="hint-dot"></span>
+        <span id="hint-text">Aim &amp; Click a Glowing Chimney to Drop a Gift!</span>
+      </div>
+    </div>
+
+    <!-- Finale Act Toast -->
+    <div id="act-toast" class="act-toast hidden" aria-live="polite">
+      <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
+      <div id="act-toast-sub" class="act-toast-sub">Light up the Grand Tree &amp; Plaza Chimneys!</div>
+    </div>
+
+    <!-- Clear End-of-Run Celebration Overlay -->
+    <section id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-rank">
+      <div class="result-card">
+        <div class="result-ribbon">CHRISTMAS MORNING COMPLETE</div>
+        <div id="result-stars" class="result-stars" aria-label="Star rating">★★★</div>
+        <h1 id="result-rank" class="result-rank">SANTA'S LEGEND</h1>
+        <p id="result-subtitle" class="result-subtitle">Every rooftop glows with holiday cheer!</p>
+
+        <div class="result-score-box">
+          <span class="result-score-label">FINAL SCORE</span>
+          <span id="result-score" class="result-score">0</span>
+          <span id="new-best-tag" class="new-best-tag hidden">NEW BEST!</span>
+        </div>
+
+        <div class="result-grid">
+          <div class="result-metric">
+            <span class="metric-value" id="stat-delivered">0</span>
+            <span class="metric-label">Gifts Delivered</span>
+          </div>
+          <div class="result-metric">
+            <span class="metric-value" id="stat-houses">0</span>
+            <span class="metric-label">Houses Lit</span>
+          </div>
+          <div class="result-metric">
+            <span class="metric-value" id="stat-combo">x0</span>
+            <span class="metric-label">Best Combo</span>
+          </div>
+          <div class="result-metric">
+            <span class="metric-value" id="stat-accuracy">0%</span>
+            <span class="metric-label">Accuracy</span>
+          </div>
+        </div>
+
+        <div class="result-best-line">
+          Personal Best: <strong id="result-best">0</strong>
+        </div>
+
+        <button id="replay-btn" class="replay-btn" type="button">
+          <span class="replay-icon">↺</span>
+          <span>Play Again</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
