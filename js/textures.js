@@ -960,6 +960,45 @@ function createStarSparkSprite() {
   return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
 }
 
+// Glowing Golden Musical Eighth-Note Sprite (bursts out of chimneys on PERFECT! rhythm drops!)
+function createMusicNoteSprite() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+
+  // Soft warm golden aura behind the note
+  const g = ctx.createRadialGradient(64, 68, 4, 64, 64, 56);
+  g.addColorStop(0, 'rgba(255, 246, 200, 0.85)');
+  g.addColorStop(0.45, 'rgba(255, 206, 98, 0.35)');
+  g.addColorStop(1, 'rgba(255, 180, 70, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Crisp glowing ♪ musical eighth note silhouette
+  ctx.fillStyle = '#fff9df';
+  ctx.strokeStyle = '#fff9df';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Oval notehead
+  ctx.save();
+  ctx.translate(48, 88);
+  ctx.rotate(-0.34);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 19, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Stem & graceful curved flag
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(62, 84);
+  ctx.lineTo(62, 26);
+  ctx.quadraticCurveTo(96, 36, 94, 62);
+  ctx.stroke();
+
+  return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
+}
+
 // ---------------------------------------------------------------------------
 // 11. Painterly Nordic Twilight + Warm Hearth Bounce PMREM Environment Map
 // ---------------------------------------------------------------------------
@@ -1071,7 +1110,8 @@ export function getTexturePack() {
       'rgba(116,204,255,0.34)',
       'rgba(50,130,220,0)'
     ),
-    starSparkSprite: createStarSparkSprite()
+    starSparkSprite: createStarSparkSprite(),
+    musicNoteSprite: createMusicNoteSprite()
   };
 
   return cached;
