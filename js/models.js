@@ -1133,6 +1133,21 @@ export function createCottage({
   porchGlow.position.set(0, 2.3, d * 0.5 + 1.25);
   bodyGroup.add(porchGlow);
 
+  // Warm Hearth Candlelight Snow-Yard Pool (blooms across the snow & lane when cottage awakens!)
+  const hearthSplashMat = new THREE.MeshBasicMaterial({
+    map: tex.warmGlowSprite,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const hearthSplash = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.35, d * 2.25), hearthSplashMat);
+  hearthSplash.rotation.x = -Math.PI / 2;
+  hearthSplash.position.set(0, 0.11, d * 0.32);
+  hearthSplash.userData.noMerge = true;
+  hearthSplash.visible = false;
+  group.add(hearthSplash);
+
   // 8. Tapered Corbeled Masonry Chimney + Sculpted Terracotta Chimney Crown!
   const chimX = upperW * 0.28;
   const chimZ = -upperD * 0.12;
@@ -1337,6 +1352,8 @@ export function createCottage({
     fairyLitGroup,
     fairyLights,
     porchGlow,
+    hearthSplash,
+    hearthSplashMat,
     snowman,
     lidPivot,
     gremlinHead,
@@ -1935,4 +1952,83 @@ export function createAimVisualizer(dotCount = 20) {
   group.add(reticle);
 
   return { group, dots, reticle, outerMat, innerMat };
+}
+
+// ---------------------------------------------------------------------------
+// 15. Silky Continuous 3D Luminous Sleigh Runner Ribbon Trail (Zero-GC Dynamic Strip!)
+// ---------------------------------------------------------------------------
+export function createSleighRibbonTrail(segments = 22) {
+  const vertCount = segments * 2;
+  const positions = new Float32Array(vertCount * 3);
+  const colors = new Float32Array(vertCount * 3);
+  const indices = [];
+  for (let i = 0; i < segments - 1; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+
+  const history = Array.from({ length: segments }, () => new THREE.Vector3());
+  let initialized = false;
+  const cGold = new THREE.Color(0xffe188);
+  const cAurora = new THREE.Color(0x64f2be);
+  const tmpC = new THREE.Color();
+
+  return {
+    mesh,
+    reset(worldPos) {
+      for (let i = 0; i < segments; i++) history[i].copy(worldPos);
+      initialized = true;
+    },
+    update(worldPos, feverBlend = 0, beatPulse = 0) {
+      if (!initialized) this.reset(worldPos);
+      for (let i = segments - 1; i > 0; i--) {
+        history[i].copy(history[i - 1]);
+      }
+      history[0].copy(worldPos);
+
+      const halfBaseW = 0.14 + feverBlend * 0.12 + beatPulse * 0.05;
+      tmpC.lerpColors(cGold, cAurora, feverBlend * 0.55);
+
+      for (let i = 0; i < segments; i++) {
+        const u = 1.0 - i / (segments - 1); // 1 at runner tip -> 0 at fading tail
+        const w = halfBaseW * u;
+        const p = history[i];
+        const idx = i * 6;
+        positions[idx] = p.x - w;
+        positions[idx + 1] = p.y;
+        positions[idx + 2] = p.z;
+        positions[idx + 3] = p.x + w;
+        positions[idx + 4] = p.y;
+        positions[idx + 5] = p.z;
+
+        const fade = u * u * (0.68 + feverBlend * 0.32);
+        colors[idx] = tmpC.r * fade;
+        colors[idx + 1] = tmpC.g * fade;
+        colors[idx + 2] = tmpC.b * fade;
+        colors[idx + 3] = tmpC.r * fade;
+        colors[idx + 4] = tmpC.g * fade;
+        colors[idx + 5] = tmpC.b * fade;
+      }
+      geo.attributes.position.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
+    }
+  };
 }
