@@ -169,8 +169,8 @@ const texPack = getTexturePack();
 function buildTerrain() {
   const terrainGroup = new THREE.Group();
 
-  // 1. Sculpted Rolling Sparkling Snow Valley
-  const groundGeo = new THREE.PlaneGeometry(310, 460, 72, 108);
+  // 1. Sculpted Rolling Sparkling Snow Valley (lightweight crisp terrain!)
+  const groundGeo = new THREE.PlaneGeometry(310, 460, 44, 68);
   const pos = groundGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const gx = pos.getX(i);
@@ -677,31 +677,62 @@ function showActToast(title, subtitle) {
   }, 2450);
 }
 
-function updateHud() {
-  scoreEl.textContent = state.score.toLocaleString();
-  giftsEl.textContent = String(state.giftsDelivered);
+const hudCache = {
+  score: -1,
+  gifts: -1,
+  combo: -1,
+  sec: -1,
+  urgent: null,
+  fever: null,
+  charge: -1
+};
 
-  if (state.combo >= 2) {
-    comboBadge.classList.remove('hidden');
-    comboValueEl.textContent = `x${state.combo}`;
-  } else {
-    comboBadge.classList.add('hidden');
+function updateHud() {
+  if (hudCache.score !== state.score) {
+    hudCache.score = state.score;
+    scoreEl.textContent = state.score.toLocaleString();
+  }
+  if (hudCache.gifts !== state.giftsDelivered) {
+    hudCache.gifts = state.giftsDelivered;
+    giftsEl.textContent = String(state.giftsDelivered);
+  }
+  if (hudCache.combo !== state.combo) {
+    hudCache.combo = state.combo;
+    if (state.combo >= 2) {
+      comboBadge.classList.remove('hidden');
+      comboValueEl.textContent = `x${state.combo}`;
+    } else {
+      comboBadge.classList.add('hidden');
+    }
   }
 
   const remaining = Math.max(0, RUN_DURATION - state.runTime);
-  timerText.textContent = `${Math.ceil(remaining)}s`;
-  timerFill.style.width = `${(remaining / RUN_DURATION) * 100}%`;
-  timerFill.classList.toggle('urgent', remaining <= 10 && state.mode === 'PLAYING');
+  const sec = Math.ceil(remaining);
+  if (hudCache.sec !== sec) {
+    hudCache.sec = sec;
+    timerText.textContent = `${sec}s`;
+  }
+  // GPU-composited transform (zero layout reflow!)
+  timerFill.style.transform = `scaleX(${(remaining / RUN_DURATION).toFixed(4)})`;
+  const urgent = remaining <= 10 && state.mode === 'PLAYING';
+  if (hudCache.urgent !== urgent) {
+    hudCache.urgent = urgent;
+    timerFill.classList.toggle('urgent', urgent);
+  }
 
   const isFever = state.feverTimer > 0;
-  feverShell.classList.toggle('active', isFever);
-  feverBanner.classList.toggle('hidden', !isFever);
-  crystalRow.classList.toggle('hidden', isFever);
-  feverTimerTrack.classList.toggle('hidden', !isFever);
+  if (hudCache.fever !== isFever) {
+    hudCache.fever = isFever;
+    feverShell.classList.toggle('active', isFever);
+    feverBanner.classList.toggle('hidden', !isFever);
+    crystalRow.classList.toggle('hidden', isFever);
+    feverTimerTrack.classList.toggle('hidden', !isFever);
+  }
 
   if (isFever) {
-    feverFill.style.width = `${(state.feverTimer / FEVER_DURATION) * 100}%`;
-  } else {
+    feverFill.style.transform = `scaleX(${(state.feverTimer / FEVER_DURATION).toFixed(4)})`;
+  } else if (hudCache.charge !== state.feverCharge) {
+    hudCache.charge = state.feverCharge;
     crystalSegs.forEach((seg, i) => {
       seg.classList.toggle('filled', i < state.feverCharge);
     });
@@ -1141,18 +1172,14 @@ function deliverToCottage(cottage, isBonus = false) {
   cottage.bounceTime = 1.0;
   cottage.beaconGroup.visible = false;
 
-  // Snap cottage windows into illustrated warm hearth interiors with indoor Christmas trees!
+  // Snap cottage windows into illustrated warm hearth interiors (NO needsUpdate -> zero shader stall!)
   cottage.windowMat.map = texPack.windows.lit;
   cottage.windowMat.emissiveMap = texPack.windows.lit;
   cottage.windowMat.emissive.setHex(0xffb844);
   cottage.windowMat.emissiveIntensity = 2.6;
-  cottage.windowMat.needsUpdate = true;
   cottage.porchGlow.material.opacity = 0.72;
-
-  cottage.fairyLights.forEach((fl) => {
-    fl.mat.color.setHex(fl.color);
-    fl.mat.emissiveIntensity = 2.8;
-  });
+  cottage.fairyLitGroup.visible = true;
+  cottage.snowman.group.visible = true;
 
   state.housesLit++;
   state.giftsDelivered++;
@@ -1336,22 +1363,20 @@ function updateGifts(dt) {
 // ---------------------------------------------------------------------------
 function updateWorldEntities(dt) {
   for (const c of cottages) {
-    // Distance culling for cottages far behind/ahead keeps GPU draw calls ultra-low!
     const dz = c.group.position.z - state.sleighPos.z;
-    const inViewBand = state.act === 3 ? (c.group.position.z < -175) : (dz < 22 && dz > -135);
+    const inViewBand = state.act === 3 ? (c.group.position.z < -180) : (dz < 18 && dz > -115);
     c.group.visible = inViewBand;
     if (!inViewBand) continue;
 
     c.smokePuffs.forEach((sp) => {
-      sp.phase = (sp.phase + dt * 0.48) % 1;
+      sp.phase = (sp.phase + dt * 0.45) % 1;
       const p = sp.phase;
       sp.mesh.position.set(
         c.chimneyTopLocal.x + Math.sin(p * 5 + c.id) * 0.35,
-        c.chimneyTopLocal.y + p * 3.4,
+        c.chimneyTopLocal.y + p * 3.2,
         c.chimneyTopLocal.z + Math.cos(p * 4 + c.id) * 0.25
       );
-      sp.mesh.scale.setScalar(0.55 + p * 1.5);
-      sp.mesh.material.opacity = (1 - p) * (c.delivered ? 0.48 : 0.3);
+      sp.mesh.scale.setScalar((1 - p) * 1.35 + 0.2);
     });
 
     if (c.type === 'gremlin' && !c.delivered && c.lidPivot && c.gremlinHead) {
