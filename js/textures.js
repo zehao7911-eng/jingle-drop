@@ -1,12 +1,14 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Storybook Miniature-Diorama Painterly PBR Texture & Normal Map Generator
-// Inspired by Tiny Glade + Painterly 3D + Luminous Layered Environments:
-// - Warm/cool painterly value harmony (no harsh neon or plastic gloss)
-// - Handcrafted European fan-cobblestone lane with organic snowdrift margins
-// - Soft contact AO shadow discs for tabletop miniature grounding
-// - Recessed glowing hearth windows with drapes & indoor Christmas tree silhouettes
-// - Ornate gilt filigree sleigh panels, embroidered reindeer blankets & painted shop signs
+// V8 Heirloom Storybook Miniature-Diorama PBR Texture & Normal-Map Library
+// Crafted for Tiny Glade × Painterly 3D × Luminous Layered Environments:
+// - Illustrated cratered Winter Moon
+// - Brushed boreal spruce-needle conifer albedo + normal
+// - Tactile shearling fur & painterly dappled reindeer coat albedo + normal
+// - Embossed Baroque gold-leaf sleigh filigree + diamond-tufted emerald velvet
+// - Heirloom Victorian striped crimson-ivory-gold hot-air balloon canvas
+// - Organic weathered European fan-cobblestones (zero flat brick rows!)
+// - Deep candlelit hearth windows, contact AO discs & musical-note VFX sprites
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -92,25 +94,24 @@ function createSnowTextures() {
   const rCtx = rC.getContext('2d');
   const rand = mulberry32(107);
 
-  cCtx.fillStyle = '#dde5f5';
+  cCtx.fillStyle = '#e2e8f6';
   cCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = '#808080';
   hCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillStyle = '#d6d6d6';
   rCtx.fillRect(0, 0, size, size);
 
-  // Broad painterly wind-carved snow pillow strokes (soft warm cream + periwinkle shadow troughs)
-  for (let i = 0; i < 85; i++) {
+  for (let i = 0; i < 95; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rx = 34 + rand() * 82;
+    const rx = 32 + rand() * 82;
     const ry = 16 + rand() * 34;
-    const bright = rand() > 0.45;
+    const bright = rand() > 0.44;
     cCtx.save();
     cCtx.scale(1, ry / rx);
     const g = cCtx.createRadialGradient(x, y * (rx / ry), 2, x, y * (rx / ry), rx);
-    g.addColorStop(0, bright ? 'rgba(255, 250, 244, 0.46)' : 'rgba(156, 175, 218, 0.30)');
-    g.addColorStop(1, 'rgba(220, 229, 245, 0)');
+    g.addColorStop(0, bright ? 'rgba(255, 251, 244, 0.48)' : 'rgba(148, 166, 212, 0.30)');
+    g.addColorStop(1, 'rgba(224, 232, 246, 0)');
     cCtx.fillStyle = g;
     cCtx.beginPath();
     cCtx.arc(x, y * (rx / ry), rx, 0, Math.PI * 2);
@@ -120,7 +121,7 @@ function createSnowTextures() {
     hCtx.save();
     hCtx.scale(1, ry / rx);
     const hg = hCtx.createRadialGradient(x, y * (rx / ry), 2, x, y * (rx / ry), rx);
-    hg.addColorStop(0, bright ? 'rgba(218, 218, 218, 0.45)' : 'rgba(62, 62, 62, 0.38)');
+    hg.addColorStop(0, bright ? 'rgba(222, 222, 222, 0.46)' : 'rgba(58, 58, 58, 0.38)');
     hg.addColorStop(1, 'rgba(128, 128, 128, 0)');
     hCtx.fillStyle = hg;
     hCtx.beginPath();
@@ -129,22 +130,21 @@ function createSnowTextures() {
     hCtx.restore();
   }
 
-  // Delicate frost-crystal glints (refined micro-sparkle catching warm amber lanterns!)
-  for (let i = 0; i < 1100; i++) {
+  for (let i = 0; i < 1200; i++) {
     const x = Math.floor(rand() * size);
     const y = Math.floor(rand() * size);
-    const glint = rand() > 0.84;
-    cCtx.fillStyle = glint ? 'rgba(255, 252, 245, 0.88)' : 'rgba(168, 186, 224, 0.28)';
+    const glint = rand() > 0.82;
+    cCtx.fillStyle = glint ? 'rgba(255, 253, 245, 0.92)' : 'rgba(164, 182, 222, 0.28)';
     cCtx.fillRect(x, y, glint ? 2 : 1, glint ? 2 : 1);
     if (glint) {
-      rCtx.fillStyle = '#383838';
+      rCtx.fillStyle = '#242424';
       rCtx.fillRect(x, y, 2, 2);
-      hCtx.fillStyle = '#e8e8e8';
+      hCtx.fillStyle = '#efefef';
       hCtx.fillRect(x, y, 2, 2);
     }
   }
 
-  const nC = heightToNormalCanvas(hC, 1.5);
+  const nC = heightToNormalCanvas(hC, 1.55);
   return {
     map: finalizeTexture(colC, { repeatX: 20, repeatY: 32, srgb: true }),
     normalMap: finalizeTexture(nC, { repeatX: 20, repeatY: 32, srgb: false }),
@@ -153,8 +153,8 @@ function createSnowTextures() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Handcrafted Storybook European Cobblestone Village Lane (ZERO Racing Stripes!)
-//    Warm weathered alpine flagstones + frosty mortar + organic snowdrift margins!
+// 2. Organic Handcrafted European River-Cobblestone Lane (ZERO Flat Brick Rows!)
+//    Uses organic rounded varied fieldstones + warm weathered sandstone & slate tones
 // ---------------------------------------------------------------------------
 function createRoadTextures() {
   const size = 512;
@@ -164,141 +164,388 @@ function createRoadTextures() {
   const cCtx = colC.getContext('2d');
   const hCtx = hC.getContext('2d');
   const mCtx = maskC.getContext('2d');
-  const rand = mulberry32(219);
+  const rand = mulberry32(283);
 
-  // Soft frost-filled mortar bed between cobblestones
-  cCtx.fillStyle = '#404d66';
+  // Soft snow-frosted mortar crevices between rounded cobblestones
+  cCtx.fillStyle = '#4e5972';
   cCtx.fillRect(0, 0, size, size);
-  hCtx.fillStyle = '#242424';
+  hCtx.fillStyle = '#202020';
   hCtx.fillRect(0, 0, size, size);
-  mCtx.fillStyle = '#303030';
+  mCtx.fillStyle = '#242424';
   mCtx.fillRect(0, 0, size, size);
 
-  const drawRoundedStone = (ctx, x, y, w, h, r) => {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  // Irregular handcrafted alpine village cobblestones (warm slate, weathered sandstone & rose-granite!)
+  // Warm & cool painterly European granite/sandstone cobbles (Tiny Glade earthy palette!)
   const stonePalette = [
-    [96, 102, 118],
-    [114, 110, 116],
-    [86, 94, 112],
-    [122, 114, 112],
-    [102, 108, 122],
-    [92, 98, 108]
+    [116, 114, 122],
+    [130, 120, 116],
+    [98, 106, 124],
+    [138, 124, 114],
+    [108, 112, 126],
+    [122, 118, 124],
+    [94, 102, 116]
   ];
 
-  const rows = 14;
+  // Organic jittered hexagonal-offset rounded stone grid (looks hand-laid, never rigid horizontal stripes!)
+  const rows = 13;
   const rowH = size / rows;
   for (let r = 0; r < rows; r++) {
-    const y = r * rowH;
-    let x = -(rand() * 18);
-    while (x < size + 24) {
-      const sw = 38 + rand() * 34;
-      const sh = rowH - 5 - rand() * 2.5;
-      const sx = x + 3;
-      const sy = y + 2.5 + (rand() - 0.5) * 2;
+    const baseY = r * rowH;
+    const archCurve = (u) => Math.sin(u * Math.PI) * 10; // Classic European fan-cobble arch!
+    let x = -22 + (r % 2) * 20;
+    while (x < size + 26) {
+      const sw = 36 + rand() * 30;
+      const sh = rowH - 5 - rand() * 4;
+      const u = THREE.MathUtils.clamp((x + sw * 0.5) / size, 0, 1);
+      const cx = x + sw * 0.5;
+      const cy = baseY + rowH * 0.5 + archCurve(u) + (rand() - 0.5) * 4;
+      const rot = (rand() - 0.5) * 0.16 + (u - 0.5) * -0.18;
+
       const pal = stonePalette[Math.floor(rand() * stonePalette.length)];
-      const jitter = Math.floor((rand() - 0.5) * 18);
-      const rad = 7 + rand() * 4;
+      const jitter = Math.floor((rand() - 0.5) * 20);
+      const cr = THREE.MathUtils.clamp(pal[0] + jitter, 35, 225);
+      const cg = THREE.MathUtils.clamp(pal[1] + jitter, 35, 225);
+      const cb = THREE.MathUtils.clamp(pal[2] + jitter, 35, 235);
 
-      // Soft warm/cool weathered stone body
-      cCtx.fillStyle = `rgb(${pal[0] + jitter}, ${pal[1] + jitter}, ${pal[2] + jitter})`;
-      drawRoundedStone(cCtx, sx, sy, sw - 6, sh, rad);
+      const drawCobble = (ctx, fillStyle, inset = 0) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        ctx.roundRect(-(sw - 7) * 0.5 + inset, -sh * 0.5 + inset, sw - 7 - inset * 2, sh - inset * 2, 11);
+        ctx.fill();
+        ctx.restore();
+      };
 
-      // Subtle moonlit frost lip along top curve
-      cCtx.fillStyle = 'rgba(232, 240, 255, 0.22)';
-      drawRoundedStone(cCtx, sx + 2, sy + 1.5, sw - 10, sh * 0.36, rad * 0.6);
+      // Tile vertically seamlessly near top/bottom seams
+      const offsets = cy > size - 24 ? [0, -size] : cy < 24 ? [0, size] : [0];
+      for (const dy of offsets) {
+        const oy = cy + dy;
+        cCtx.save();
+        cCtx.translate(0, dy);
+        drawCobble(cCtx, `rgb(${cr}, ${cg}, ${cb})`, 0);
+        // Subtle sunlit frost bevel top & warm stone patina
+        drawCobble(cCtx, 'rgba(246, 242, 236, 0.16)', 2.5);
+        // Subtle mossy/shadowed lower stone rim
+        cCtx.translate(cx, cy);
+        cCtx.rotate(rot);
+        cCtx.fillStyle = 'rgba(22, 26, 44, 0.24)';
+        cCtx.fillRect(-(sw - 14) * 0.5, sh * 0.22, sw - 14, sh * 0.22);
+        cCtx.restore();
 
-      // Soft recessed stone shadow on bottom
-      cCtx.fillStyle = 'rgba(20, 26, 44, 0.26)';
-      drawRoundedStone(cCtx, sx + 2, sy + sh * 0.72, sw - 10, sh * 0.26, rad * 0.5);
+        hCtx.save();
+        hCtx.translate(0, dy);
+        const hv = 168 + Math.floor(rand() * 58);
+        drawCobble(hCtx, `rgb(${hv}, ${hv}, ${hv})`, 1);
+        hCtx.restore();
 
-      const hVal = 165 + Math.floor(rand() * 55);
-      hCtx.fillStyle = `rgb(${hVal}, ${hVal}, ${hVal})`;
-      drawRoundedStone(hCtx, sx + 1, sy + 1, sw - 8, sh - 2, rad);
-
-      // Tasteful damp-frost stone sheen (some stones glossier than others!)
-      const refl = rand() > 0.35 ? 175 + Math.floor(rand() * 50) : 95 + Math.floor(rand() * 40);
-      mCtx.fillStyle = `rgb(${refl}, ${refl}, ${refl})`;
-      drawRoundedStone(mCtx, sx + 1, sy + 1, sw - 8, sh - 2, rad);
-
+        mCtx.save();
+        mCtx.translate(0, dy);
+        const refl = rand() > 0.32 ? 175 + Math.floor(rand() * 55) : 95 + Math.floor(rand() * 45);
+        drawCobble(mCtx, `rgb(${refl}, ${refl}, ${refl})`, 1);
+        mCtx.restore();
+        void oy;
+      }
       x += sw;
     }
   }
 
-  // Subtle central frosty damp glaze along the worn sleigh & carriage tracks
-  const sheen = mCtx.createLinearGradient(size * 0.14, 0, size * 0.86, 0);
+  // Subtle snow-frosted mortar glaze & gentle center sheen
+  const sheen = mCtx.createLinearGradient(size * 0.15, 0, size * 0.85, 0);
   sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0.40)');
   sheen.addColorStop(1, 'rgba(255,255,255,0)');
   mCtx.fillStyle = sheen;
   mCtx.fillRect(0, 0, size, size);
 
-  // Soft snow dusting drifting naturally into outer mortar cracks
-  const drawSnowShoulder = (isLeft) => {
-    const edgeW = 108;
-    const grad = isLeft
-      ? cCtx.createLinearGradient(0, 0, edgeW, 0)
-      : cCtx.createLinearGradient(size, 0, size - edgeW, 0);
-    grad.addColorStop(0, 'rgba(226, 234, 248, 1.0)');
-    grad.addColorStop(0.54, 'rgba(222, 232, 248, 0.94)');
-    grad.addColorStop(0.82, 'rgba(215, 228, 246, 0.36)');
-    grad.addColorStop(1, 'rgba(215, 228, 246, 0)');
-    cCtx.fillStyle = grad;
-    cCtx.fillRect(isLeft ? 0 : size - edgeW, 0, edgeW, size);
-
-    // Organic puffy snowdrift scallops encroaching onto the lane edges (seamless tile vertically!)
-    for (let i = 0; i < 16; i++) {
-      const cy = (i / 16) * size;
-      const cx = isLeft ? 54 + Math.sin(i * 1.9) * 20 : size - 54 - Math.cos(i * 1.9) * 20;
-      const r = 24 + (i % 3) * 10;
-      const g = cCtx.createRadialGradient(cx, cy, 4, cx, cy, r);
-      g.addColorStop(0, 'rgba(232, 238, 250, 0.92)');
-      g.addColorStop(1, 'rgba(232, 238, 250, 0)');
-      cCtx.fillStyle = g;
-      cCtx.beginPath();
-      cCtx.arc(cx, cy, r, 0, Math.PI * 2);
-      cCtx.fill();
-
-      // Suppress mirror reflection where snowdrifts cover the stones
-      const mg = mCtx.createRadialGradient(cx, cy, 4, cx, cy, r * 1.15);
-      mg.addColorStop(0, 'rgba(10, 10, 10, 0.95)');
-      mg.addColorStop(1, 'rgba(10, 10, 10, 0)');
-      mCtx.fillStyle = mg;
-      mCtx.beginPath();
-      mCtx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
-      mCtx.fill();
-    }
-  };
-
-  drawSnowShoulder(true);
-  drawSnowShoulder(false);
-  mCtx.fillStyle = '#0a0a0a';
-  mCtx.fillRect(0, 0, 56, size);
-  mCtx.fillRect(size - 56, 0, 56, size);
-
-  const nC = heightToNormalCanvas(hC, 2.5);
+  const nC = heightToNormalCanvas(hC, 2.7);
   return {
-    map: finalizeTexture(colC, { repeatX: 1, repeatY: 28, srgb: true }),
-    normalMap: finalizeTexture(nC, { repeatX: 1, repeatY: 28, srgb: false }),
-    reflMask: finalizeTexture(maskC, { repeatX: 1, repeatY: 28, srgb: false })
+    map: finalizeTexture(colC, { repeatX: 1, repeatY: 26, srgb: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 1, repeatY: 26, srgb: false }),
+    reflMask: finalizeTexture(maskC, { repeatX: 1, repeatY: 26, srgb: false })
   };
 }
 
 // ---------------------------------------------------------------------------
-// 3. Moonlit Frosted Village Pond & Skating Rink Ice (Subtle Cracks & Frost Plumes)
+// 3. Hand-Painted Boreal Pine Needle & Conifer Bough Texture (Kills Flat Plastic Trees!)
+// ---------------------------------------------------------------------------
+function createPineNeedlePack() {
+  const size = 256;
+  const colC = makeCanvas(size, size);
+  const hC = makeCanvas(size, size);
+  const ctx = colC.getContext('2d');
+  const hCtx = hC.getContext('2d');
+  const rand = mulberry32(419);
+
+  // Neutral white-tinted painterly needle base (multiplied cleanly by archetype vertex colors!)
+  ctx.fillStyle = '#c8d6d0';
+  ctx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#686868';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Dense radiating brushstroke evergreen needle tufts & frost-tipped sprigs
+  for (let i = 0; i < 620; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 10 + rand() * 18;
+    const ang = Math.PI * 0.5 + (rand() - 0.5) * 1.15;
+    const ex = x + Math.cos(ang) * len;
+    const ey = y + Math.sin(ang) * len;
+
+    const shade = rand();
+    if (shade > 0.82) {
+      // Delicate frost-kissed needle tip
+      ctx.strokeStyle = 'rgba(246, 250, 255, 0.65)';
+      hCtx.strokeStyle = 'rgba(230, 230, 230, 0.75)';
+    } else if (shade > 0.42) {
+      ctx.strokeStyle = 'rgba(195, 220, 208, 0.58)';
+      hCtx.strokeStyle = 'rgba(175, 175, 175, 0.6)';
+    } else {
+      ctx.strokeStyle = 'rgba(115, 140, 134, 0.52)';
+      hCtx.strokeStyle = 'rgba(72, 72, 72, 0.58)';
+    }
+    ctx.lineWidth = 2.0 + rand() * 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    hCtx.lineWidth = 2.2;
+    hCtx.beginPath();
+    hCtx.moveTo(x, y);
+    hCtx.lineTo(ex, ey);
+    hCtx.stroke();
+  }
+
+  const nC = heightToNormalCanvas(hC, 2.2);
+  return {
+    map: finalizeTexture(colC, { repeatX: 3, repeatY: 2, srgb: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 3, repeatY: 2, srgb: false })
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Tactile Winter Shearling Fur + Painterly Reindeer Coat + Tufted Velvet!
+// ---------------------------------------------------------------------------
+function createShearlingFurPack() {
+  const size = 128;
+  const colC = makeCanvas(size, size);
+  const hC = makeCanvas(size, size);
+  const ctx = colC.getContext('2d');
+  const hCtx = hC.getContext('2d');
+  const rand = mulberry32(512);
+
+  ctx.fillStyle = '#ede6dc';
+  ctx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#707070';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Fluffy plush shearling wool curls
+  for (let i = 0; i < 240; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 3.5 + rand() * 7;
+    const g = ctx.createRadialGradient(x, y, 0.5, x, y, r);
+    g.addColorStop(0, 'rgba(255, 252, 246, 0.72)');
+    g.addColorStop(1, 'rgba(210, 200, 188, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const hg = hCtx.createRadialGradient(x, y, 0.5, x, y, r);
+    hg.addColorStop(0, 'rgba(235, 235, 235, 0.75)');
+    hg.addColorStop(1, 'rgba(90, 90, 90, 0)');
+    hCtx.fillStyle = hg;
+    hCtx.beginPath();
+    hCtx.arc(x, y, r, 0, Math.PI * 2);
+    hCtx.fill();
+  }
+
+  const nC = heightToNormalCanvas(hC, 2.4);
+  return {
+    map: finalizeTexture(colC, { repeatX: 3, repeatY: 2, srgb: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 3, repeatY: 2, srgb: false })
+  };
+}
+
+function createReindeerFurPack() {
+  const size = 128;
+  const colC = makeCanvas(size, size);
+  const hC = makeCanvas(size, size);
+  const ctx = colC.getContext('2d');
+  const hCtx = hC.getContext('2d');
+  const rand = mulberry32(577);
+
+  // Warm painterly chestnut-to-caramel fur base
+  const bg = ctx.createLinearGradient(0, 0, 0, size);
+  bg.addColorStop(0, '#965e38');
+  bg.addColorStop(0.55, '#7e4d2c');
+  bg.addColorStop(1, '#b88d65');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#808080';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Fine directional painted winter fur strokes
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 7 + rand() * 12;
+    ctx.strokeStyle = rand() > 0.45 ? 'rgba(222, 178, 134, 0.24)' : 'rgba(54, 28, 14, 0.22)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rand() - 0.5) * 4, y + len);
+    ctx.stroke();
+
+    hCtx.strokeStyle = rand() > 0.5 ? '#c0c0c0' : '#4a4a4a';
+    hCtx.lineWidth = 1.6;
+    hCtx.beginPath();
+    hCtx.moveTo(x, y);
+    hCtx.lineTo(x + (rand() - 0.5) * 4, y + len);
+    hCtx.stroke();
+  }
+
+  // Subtle dappled fawn spots along back
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = 'rgba(242, 214, 178, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * size, 12 + rand() * 52, 4 + rand() * 4, 2.5 + rand() * 2, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const nC = heightToNormalCanvas(hC, 1.8);
+  return {
+    map: finalizeTexture(colC, { repeatX: 2, repeatY: 2, srgb: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 2, repeatY: 2, srgb: false })
+  };
+}
+
+function createVelvetQuiltPack() {
+  const size = 128;
+  const colC = makeCanvas(size, size);
+  const hC = makeCanvas(size, size);
+  const ctx = colC.getContext('2d');
+  const hCtx = hC.getContext('2d');
+
+  ctx.fillStyle = '#18503a';
+  ctx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#c8c8c8';
+  hCtx.fillRect(0, 0, size, size);
+
+  const step = 32;
+  ctx.strokeStyle = 'rgba(8, 28, 20, 0.65)';
+  ctx.lineWidth = 3;
+  hCtx.strokeStyle = '#303030';
+  hCtx.lineWidth = 4;
+  for (let i = -size; i <= size * 2; i += step) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + size, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(i + size, 0); ctx.lineTo(i, size); ctx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(i, 0); hCtx.lineTo(i + size, size); hCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(i + size, 0); hCtx.lineTo(i, size); hCtx.stroke();
+  }
+  // Tiny antique brass tuft buttons at diamond intersections!
+  ctx.fillStyle = '#e8c468';
+  for (let y = 0; y <= size; y += step) {
+    for (let x = 0; x <= size; x += step) {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const nC = heightToNormalCanvas(hC, 2.2);
+  return {
+    map: finalizeTexture(colC, { repeatX: 2, repeatY: 2, srgb: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 2, repeatY: 2, srgb: false })
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Illustrated Luminous Full Winter Moon (Cratered Silver-Cream Art — NOT a Flat White Disc!)
+// ---------------------------------------------------------------------------
+function createMoonTexture() {
+  const size = 256;
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  const rand = mulberry32(701);
+
+  const g = ctx.createRadialGradient(112, 108, 12, 128, 128, 126);
+  g.addColorStop(0, '#fffbf0');
+  g.addColorStop(0.62, '#fae9c8');
+  g.addColorStop(0.92, '#dec8a4');
+  g.addColorStop(1, '#c8b294');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft painterly lunar maria & delicate crater shadows
+  for (let i = 0; i < 24; i++) {
+    const x = 32 + rand() * 192;
+    const y = 32 + rand() * 192;
+    const r = 10 + rand() * 34;
+    const cg = ctx.createRadialGradient(x, y, 2, x, y, r);
+    cg.addColorStop(0, 'rgba(155, 148, 168, 0.24)');
+    cg.addColorStop(0.75, 'rgba(175, 166, 184, 0.12)');
+    cg.addColorStop(1, 'rgba(175, 166, 184, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
+}
+
+// ---------------------------------------------------------------------------
+// 6. Heirloom Victorian Striped Crimson, Cream & Gold-Star Balloon Canvas!
+// ---------------------------------------------------------------------------
+function createBalloonCanvasTexture() {
+  const w = 256;
+  const h = 128;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+
+  const stripes = 8;
+  const sw = w / stripes;
+  for (let i = 0; i < stripes; i++) {
+    const isCrimson = i % 2 === 0;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    if (isCrimson) {
+      g.addColorStop(0, '#781220');
+      g.addColorStop(0.45, '#b62436');
+      g.addColorStop(1, '#68101c');
+    } else {
+      g.addColorStop(0, '#d6c4a4');
+      g.addColorStop(0.45, '#f8eed8');
+      g.addColorStop(1, '#cab694');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(i * sw, 0, sw, h);
+
+    // Delicate gilded seam piping between balloon gores
+    ctx.fillStyle = '#e8c166';
+    ctx.fillRect(i * sw - 1.5, 0, 3, h);
+
+    // Tiny vintage holiday star emblem centered on each panel
+    ctx.fillStyle = isCrimson ? '#ffe088' : '#a82032';
+    ctx.beginPath();
+    ctx.arc(i * sw + sw * 0.5, h * 0.52, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ornamental gold scalloped band along equator
+  ctx.fillStyle = '#f0ca6e';
+  ctx.fillRect(0, h * 0.64, w, 6);
+  ctx.fillStyle = '#1d523e';
+  ctx.fillRect(0, h * 0.70, w, 10);
+
+  return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true });
+}
+
+// ---------------------------------------------------------------------------
+// 7. Moonlit Frosted Village Pond & Skating Rink Ice (With Etched Golden-Frost Patterns!)
 // ---------------------------------------------------------------------------
 function createIceTextures() {
   const size = 512;
@@ -309,9 +556,9 @@ function createIceTextures() {
   const rand = mulberry32(317);
 
   const grad = cCtx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, '#3a6694');
-  grad.addColorStop(0.5, '#5889b8');
-  grad.addColorStop(1, '#315780');
+  grad.addColorStop(0, '#36608e');
+  grad.addColorStop(0.5, '#5482b4');
+  grad.addColorStop(1, '#2c507a');
   cCtx.fillStyle = grad;
   cCtx.fillRect(0, 0, size, size);
 
@@ -331,29 +578,25 @@ function createIceTextures() {
     cCtx.fill();
   }
 
-  // Graceful ice-skate swirls & crystalline frost lines
-  cCtx.strokeStyle = 'rgba(236, 246, 255, 0.52)';
+  // Graceful ice-skate curved swirls & delicate crystalline frost veins
+  cCtx.strokeStyle = 'rgba(236, 246, 255, 0.48)';
   hCtx.strokeStyle = '#dcdcdc';
-  for (let i = 0; i < 18; i++) {
-    let x = rand() * size;
-    let y = rand() * size;
-    cCtx.lineWidth = 1.0 + rand() * 1.2;
+  for (let i = 0; i < 16; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rad = 28 + rand() * 68;
+    const a0 = rand() * Math.PI * 2;
+    cCtx.lineWidth = 1.2 + rand() * 1.1;
     hCtx.lineWidth = 1.8;
     cCtx.beginPath();
-    hCtx.beginPath();
-    cCtx.moveTo(x, y);
-    hCtx.moveTo(x, y);
-    for (let s = 0; s < 4; s++) {
-      x += (rand() - 0.5) * 145;
-      y += (rand() - 0.5) * 145;
-      cCtx.lineTo(x, y);
-      hCtx.lineTo(x, y);
-    }
+    cCtx.arc(cx, cy, rad, a0, a0 + 1.4 + rand() * 1.4);
     cCtx.stroke();
+    hCtx.beginPath();
+    hCtx.arc(cx, cy, rad, a0, a0 + 1.4 + rand() * 1.4);
     hCtx.stroke();
   }
 
-  const nC = heightToNormalCanvas(hC, 1.8);
+  const nC = heightToNormalCanvas(hC, 1.7);
   return {
     map: finalizeTexture(colC, { repeatX: 3, repeatY: 3, srgb: true }),
     normalMap: finalizeTexture(nC, { repeatX: 3, repeatY: 3, srgb: false })
@@ -361,7 +604,7 @@ function createIceTextures() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Painterly Handcrafted Cottage Walls (Limewash Plaster + Timber, Warm Cedar Logs, Riverstone)
+// 8. Painterly Handcrafted Cottage Walls & Scalloped Shingles
 // ---------------------------------------------------------------------------
 function createWallPack(baseHex, style = 'timber') {
   const size = 256;
@@ -400,7 +643,6 @@ function createWallPack(baseHex, style = 'timber') {
       hCtx.fillRect(0, y, size, logH);
     }
   } else if (style === 'stone') {
-    // Tiny Glade-style organic rounded alpine riverstone masonry!
     ctx.fillStyle = '#4c5464';
     ctx.fillRect(0, 0, size, size);
     hCtx.fillStyle = '#262626';
@@ -418,7 +660,7 @@ function createWallPack(baseHex, style = 'timber') {
         const sw = 34 + rand() * 34;
         const sh = rh - 5;
         const shift = Math.floor((rand() - 0.5) * 32);
-        const warm = rand() > 0.6 ? 10 : 0;
+        const warm = rand() > 0.6 ? 12 : 0;
         ctx.fillStyle = `rgb(${THREE.MathUtils.clamp(r0 + shift + warm, 28, 240)}, ${THREE.MathUtils.clamp(g0 + shift, 28, 240)}, ${THREE.MathUtils.clamp(b0 + shift - warm * 0.4, 28, 240)})`;
         ctx.beginPath();
         ctx.roundRect(x + 2.5, y + 2.5, sw - 5, sh, 7);
@@ -466,13 +708,12 @@ function createWallPack(baseHex, style = 'timber') {
       }
     }
   } else {
-    // Painterly Hand-Troweled Storybook Limewash Plaster + Aged Walnut Half-Timbering!
     for (let i = 0; i < 65; i++) {
       const px = rand() * size;
       const py = rand() * size;
       const pr = 18 + rand() * 46;
       const g = ctx.createRadialGradient(px, py, 2, px, py, pr);
-      g.addColorStop(0, rand() > 0.45 ? 'rgba(255, 248, 232, 0.14)' : 'rgba(92, 68, 50, 0.10)');
+      g.addColorStop(0, rand() > 0.45 ? 'rgba(255, 248, 232, 0.16)' : 'rgba(92, 68, 50, 0.11)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -493,7 +734,7 @@ function createWallPack(baseHex, style = 'timber') {
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(248, 218, 178, 0.15)';
+      ctx.strokeStyle = 'rgba(248, 218, 178, 0.16)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(x1, y1 - w * 0.32);
@@ -518,9 +759,8 @@ function createWallPack(baseHex, style = 'timber') {
     drawBeam(size - 11, size * 0.52, size * 0.72, 11, 13);
   }
 
-  // Soft baked eave AO at top + gentle snow-frost settling at base
   const topAO = ctx.createLinearGradient(0, 0, 0, 56);
-  topAO.addColorStop(0, 'rgba(18, 22, 42, 0.42)');
+  topAO.addColorStop(0, 'rgba(18, 22, 42, 0.44)');
   topAO.addColorStop(1, 'rgba(18, 22, 42, 0)');
   ctx.fillStyle = topAO;
   ctx.fillRect(0, 0, size, 56);
@@ -531,16 +771,13 @@ function createWallPack(baseHex, style = 'timber') {
   ctx.fillStyle = botFrost;
   ctx.fillRect(0, size - 40, size, 40);
 
-  const nC = heightToNormalCanvas(hC, 2.3);
+  const nC = heightToNormalCanvas(hC, 2.4);
   return {
     map: finalizeTexture(colC, { repeatX: 1, repeatY: 1, srgb: true }),
     normalMap: finalizeTexture(nC, { repeatX: 1, repeatY: 1, srgb: false })
   };
 }
 
-// ---------------------------------------------------------------------------
-// 5. Handcrafted Scalloped Storybook Roof Shingles + Frost-Dusted Rim
-// ---------------------------------------------------------------------------
 function createShinglePack(hexColor) {
   const size = 256;
   const colC = makeCanvas(size, size);
@@ -572,12 +809,10 @@ function createShinglePack(hexColor) {
       ctx.roundRect(x + 1.5, y + 1, cw - 3, rh + 3, [2, 2, 10, 10]);
       ctx.fill();
 
-      // Delicate bottom shadow line under each scalloped tile
       ctx.strokeStyle = 'rgba(12, 16, 30, 0.45)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Occasional subtle frost edging
       if (rand() > 0.62) {
         ctx.fillStyle = 'rgba(232, 240, 252, 0.24)';
         ctx.fillRect(x + 4, y + rh - 5, cw - 8, 3);
@@ -599,7 +834,7 @@ function createShinglePack(hexColor) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Illustrated Warm Hearth Window Art (Cozy Candlelight + Curtains + Indoor Tree!)
+// 9. Illustrated Warm Hearth Window Art, Astronomical Clockface & Embossed Sleigh Filigree!
 // ---------------------------------------------------------------------------
 function createWindowTextures() {
   const buildWin = (lit) => {
@@ -608,75 +843,56 @@ function createWindowTextures() {
     const ctx = c.getContext('2d');
 
     if (lit) {
-      // Rich layered fireplace honey-amber interior glow
       const g = ctx.createRadialGradient(128, 178, 16, 128, 128, 165);
-      g.addColorStop(0, '#fff7d4');
-      g.addColorStop(0.42, '#ffbe55');
+      g.addColorStop(0, '#fff8d8');
+      g.addColorStop(0.42, '#ffbe52');
       g.addColorStop(0.82, '#d86d20');
       g.addColorStop(1, '#7a2f12');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
 
-      // Draped cozy velvet curtains on both sides
       ctx.fillStyle = 'rgba(110, 24, 30, 0.62)';
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(62, 0);
-      ctx.quadraticCurveTo(38, 118, 22, 256);
-      ctx.lineTo(0, 256);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, 0); ctx.lineTo(62, 0);
+      ctx.quadraticCurveTo(38, 118, 22, 256); ctx.lineTo(0, 256); ctx.closePath(); ctx.fill();
 
       ctx.beginPath();
-      ctx.moveTo(256, 0);
-      ctx.lineTo(194, 0);
-      ctx.quadraticCurveTo(218, 118, 234, 256);
-      ctx.lineTo(256, 256);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(256, 0); ctx.lineTo(194, 0);
+      ctx.quadraticCurveTo(218, 118, 234, 256); ctx.lineTo(256, 256); ctx.closePath(); ctx.fill();
 
-      // Indoor Christmas tree silhouette with warm candlelight sparkles!
       ctx.fillStyle = 'rgba(26, 62, 40, 0.5)';
       ctx.beginPath();
-      ctx.moveTo(128, 58);
-      ctx.lineTo(182, 210);
-      ctx.lineTo(74, 210);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(128, 58); ctx.lineTo(182, 210); ctx.lineTo(74, 210); ctx.closePath(); ctx.fill();
 
       const dots = [[128, 62], [114, 112], [144, 128], [104, 164], [150, 172], [126, 146], [122, 190]];
       ctx.fillStyle = '#fff9d8';
       dots.forEach(([dx, dy]) => {
-        ctx.beginPath();
-        ctx.arc(dx, dy, 5.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(dx, dy, 5.5, 0, Math.PI * 2); ctx.fill();
       });
     } else {
-      // Soft sleeping twilight glass with a hint of cozy ember warmth deep inside
-      const g = ctx.createLinearGradient(0, 0, 256, 256);
-      g.addColorStop(0, '#36507a');
-      g.addColorStop(0.55, '#1e3052');
-      g.addColorStop(1, '#142038');
+      // Cozy Christmas Eve candlelit interior (warm hearth ember visible even before gift awakening!)
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, '#2a3d64');
+      g.addColorStop(0.46, '#584452');
+      g.addColorStop(0.82, '#a46432');
+      g.addColorStop(1, '#cf8438');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
 
-      // Subtle moonlit diagonal frost reflection across leaded panes
-      ctx.strokeStyle = 'rgba(196, 222, 255, 0.25)';
-      ctx.lineWidth = 16;
-      ctx.beginPath();
-      ctx.moveTo(32, 224);
-      ctx.lineTo(164, 28);
-      ctx.stroke();
-
-      // Faint candle ember hint near bottom sill
-      const ember = ctx.createRadialGradient(128, 220, 6, 128, 220, 88);
-      ember.addColorStop(0, 'rgba(255, 176, 86, 0.28)');
-      ember.addColorStop(1, 'rgba(255, 176, 86, 0)');
+      // Soft warm candlelight glow pooled near the windowsill
+      const ember = ctx.createRadialGradient(128, 198, 10, 128, 198, 125);
+      ember.addColorStop(0, 'rgba(255, 224, 148, 0.78)');
+      ember.addColorStop(0.55, 'rgba(232, 136, 54, 0.42)');
+      ember.addColorStop(1, 'rgba(232, 136, 54, 0)');
       ctx.fillStyle = ember;
       ctx.fillRect(0, 0, size, size);
+
+      // Subtle frosted diagonal glass shimmer
+      ctx.strokeStyle = 'rgba(218, 232, 255, 0.18)';
+      ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.moveTo(32, 224); ctx.lineTo(164, 28); ctx.stroke();
     }
 
-    // Subtle frosted pane edges
     ctx.strokeStyle = lit ? 'rgba(255, 240, 200, 0.28)' : 'rgba(202, 224, 252, 0.34)';
     ctx.lineWidth = 14;
     ctx.strokeRect(7, 7, size - 14, size - 14);
@@ -684,15 +900,9 @@ function createWindowTextures() {
     return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
   };
 
-  return {
-    sleeping: buildWin(false),
-    lit: buildWin(true)
-  };
+  return { sleeping: buildWin(false), lit: buildWin(true) };
 }
 
-// ---------------------------------------------------------------------------
-// 7. Antique Astronomical Golden Clockface (VIP Clocktower Manor)
-// ---------------------------------------------------------------------------
 function createClockfaceTexture() {
   const size = 256;
   const c = makeCanvas(size, size);
@@ -704,22 +914,15 @@ function createClockfaceTexture() {
   g.addColorStop(0.92, '#c88c2e');
   g.addColorStop(1, '#6e4214');
   ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(128, 128, 122, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(128, 128, 122, 0, Math.PI * 2); ctx.fill();
 
-  // Inner midnight celestial ring
   ctx.strokeStyle = '#273a64';
   ctx.lineWidth = 16;
-  ctx.beginPath();
-  ctx.arc(128, 128, 62, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.beginPath(); ctx.arc(128, 128, 62, 0, Math.PI * 2); ctx.stroke();
 
   ctx.strokeStyle = '#3b2210';
   ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.arc(128, 128, 116, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.beginPath(); ctx.arc(128, 128, 116, 0, Math.PI * 2); ctx.stroke();
 
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
@@ -731,82 +934,71 @@ function createClockfaceTexture() {
     ctx.stroke();
   }
 
-  // Ornate hands near Christmas Midnight (11:55)
   ctx.strokeStyle = '#1b1008';
   ctx.lineCap = 'round';
   ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.moveTo(128, 128);
-  ctx.lineTo(106, 62);
-  ctx.stroke();
-
+  ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(106, 62); ctx.stroke();
   ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(128, 128);
-  ctx.lineTo(128, 42);
-  ctx.stroke();
-
+  ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(128, 42); ctx.stroke();
   ctx.fillStyle = '#a82230';
-  ctx.beginPath();
-  ctx.arc(128, 128, 10, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(128, 128, 10, 0, Math.PI * 2); ctx.fill();
 
   return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
 }
 
-// ---------------------------------------------------------------------------
-// 8. Ornate Baroque Gold-Filigree Sleigh Panel + Embroidered Reindeer Blanket + Shop Signs!
-// ---------------------------------------------------------------------------
-function createSleighFiligreeTexture() {
+// Embossed Baroque Gold-Leaf Sleigh Panel (Paired Albedo + Carved Relief Normal Map!)
+function createSleighFiligreePack() {
   const w = 256;
   const h = 128;
   const c = makeCanvas(w, h);
+  const hC = makeCanvas(w, h);
   const ctx = c.getContext('2d');
+  const hCtx = hC.getContext('2d');
 
-  // Deep royal crimson lacquer base with subtle painterly velvet sheen
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#aa1e2e');
+  g.addColorStop(0, '#ae1f30');
   g.addColorStop(0.45, '#8c1524');
-  g.addColorStop(1, '#580b16');
+  g.addColorStop(1, '#540a14');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Ornate antique gold double border & baroque scrollwork curves
-  ctx.strokeStyle = '#f2c96b';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(10, 12, w - 20, h - 24);
-  ctx.strokeStyle = 'rgba(255, 224, 138, 0.65)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(18, 20, w - 36, h - 40);
-
-  // Flowing golden baroque flourishes
-  ctx.strokeStyle = '#f6d27a';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(32, h * 0.5);
-  ctx.bezierCurveTo(68, 24, 108, h - 24, 128, h * 0.5);
-  ctx.bezierCurveTo(148, 24, 188, h - 24, w - 32, h * 0.5);
-  ctx.stroke();
-
-  // Golden snowflake medallion in center
-  ctx.save();
-  ctx.translate(w * 0.5, h * 0.5);
-  ctx.strokeStyle = '#ffe496';
-  ctx.lineWidth = 2.6;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * 24, Math.sin(a) * 24);
-    ctx.stroke();
+  // Subtle hand-rubbed lacquer wood grain
+  for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 196, 172, 0.04)' : 'rgba(25, 4, 8, 0.08)';
+    ctx.fillRect(0, i * 3, w, 1.5);
   }
-  ctx.fillStyle = '#fff0b8';
-  ctx.beginPath();
-  ctx.arc(0, 0, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
-  return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
+  hCtx.fillStyle = '#606060';
+  hCtx.fillRect(0, 0, w, h);
+
+  const strokeBoth = (fn, col, lw) => {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; fn(ctx);
+    hCtx.strokeStyle = '#f0f0f0'; hCtx.lineWidth = lw + 1; fn(hCtx);
+  };
+
+  strokeBoth((x) => x.strokeRect(10, 12, w - 20, h - 24), '#f4cc6c', 4.5);
+  strokeBoth((x) => x.strokeRect(18, 20, w - 36, h - 40), 'rgba(255, 224, 138, 0.72)', 2);
+  strokeBoth((x) => {
+    x.beginPath();
+    x.moveTo(28, h * 0.5);
+    x.bezierCurveTo(66, 20, 108, h - 20, 128, h * 0.5);
+    x.bezierCurveTo(148, 20, 190, h - 20, w - 28, h * 0.5);
+    x.stroke();
+  }, '#fae08c', 3.8);
+
+  // Corner fleur-de-lis flourishes
+  [[32, 32], [w - 32, 32], [32, h - 32], [w - 32, h - 32]].forEach(([fx, fy]) => {
+    ctx.fillStyle = '#fae08c';
+    ctx.beginPath(); ctx.arc(fx, fy, 4.5, 0, Math.PI * 2); ctx.fill();
+    hCtx.fillStyle = '#ffffff';
+    hCtx.beginPath(); hCtx.arc(fx, fy, 5, 0, Math.PI * 2); hCtx.fill();
+  });
+
+  const nC = heightToNormalCanvas(hC, 2.8);
+  return {
+    map: finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true }),
+    normalMap: finalizeTexture(nC, { repeatX: 1, repeatY: 1, srgb: false, clamp: true })
+  };
 }
 
 function createSaddleBlanketTexture() {
@@ -814,18 +1006,16 @@ function createSaddleBlanketTexture() {
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
 
-  ctx.fillStyle = '#991b2b';
+  ctx.fillStyle = '#9b1c2c';
   ctx.fillRect(0, 0, size, size);
 
-  // Deep forest-emerald inner border & gold Nordic zigzag trim
   ctx.fillStyle = '#184d38';
   ctx.fillRect(0, size - 26, size, 16);
-  ctx.fillStyle = '#f2c866';
+  ctx.fillStyle = '#f4cc6a';
   ctx.fillRect(0, size - 10, size, 10);
   ctx.fillRect(0, size - 30, size, 4);
 
-  // Delicate ivory-gold Nordic snowflakes
-  ctx.strokeStyle = '#ffe9b2';
+  ctx.strokeStyle = '#ffebb6';
   ctx.lineWidth = 2.2;
   [[36, 46], [92, 46]].forEach(([sx, sy]) => {
     for (let i = 0; i < 6; i++) {
@@ -853,9 +1043,7 @@ function createShopSignTexture(label, accentHex) {
   ctx.strokeRect(6, 6, w - 12, h - 12);
 
   ctx.fillStyle = `#${accentHex.toString(16).padStart(6, '0')}`;
-  ctx.beginPath();
-  ctx.arc(w * 0.5, 34, 16, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(w * 0.5, 34, 16, 0, Math.PI * 2); ctx.fill();
 
   ctx.fillStyle = '#fff3d4';
   ctx.font = 'bold 18px Georgia, serif';
@@ -866,25 +1054,19 @@ function createShopSignTexture(label, accentHex) {
   return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
 }
 
-// ---------------------------------------------------------------------------
-// 9. Soft Tabletop Diorama Contact Ambient Occlusion Disc (Tiny Glade Grounding!)
-// ---------------------------------------------------------------------------
 function createContactAOTexture() {
   const size = 128;
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(64, 64, 12, 64, 64, 62);
-  g.addColorStop(0, 'rgba(18, 28, 58, 0.62)');
-  g.addColorStop(0.55, 'rgba(22, 34, 68, 0.34)');
+  g.addColorStop(0, 'rgba(18, 28, 58, 0.65)');
+  g.addColorStop(0.55, 'rgba(22, 34, 68, 0.36)');
   g.addColorStop(1, 'rgba(22, 34, 68, 0.0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
 }
 
-// ---------------------------------------------------------------------------
-// 10. Patterned Gift Wraps + Soft Candlelight / Sparkle / Bokeh Sprites
-// ---------------------------------------------------------------------------
 function createGiftWrapTexture(bgHex, accentHex, patternIdx) {
   const size = 128;
   const c = makeCanvas(size, size);
@@ -897,19 +1079,14 @@ function createGiftWrapTexture(bgHex, accentHex, patternIdx) {
   if (patternIdx % 3 === 0) {
     for (let i = -size; i < size * 2; i += 22) {
       ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i + 8, 0);
-      ctx.lineTo(i + 8 - size, size);
-      ctx.lineTo(i - size, size);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(i, 0); ctx.lineTo(i + 8, 0);
+      ctx.lineTo(i + 8 - size, size); ctx.lineTo(i - size, size);
+      ctx.closePath(); ctx.fill();
     }
   } else if (patternIdx % 3 === 1) {
     for (let y = 16; y < size; y += 32) {
       for (let x = 16; x < size; x += 32) {
-        ctx.beginPath();
-        ctx.arc(x + ((y / 32) % 2) * 16, y, 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x + ((y / 32) % 2) * 16, y, 5, 0, Math.PI * 2); ctx.fill();
       }
     }
   } else {
@@ -946,26 +1123,17 @@ function createStarSparkSprite() {
 
   ctx.fillStyle = 'rgba(255,252,240,0.92)';
   ctx.beginPath();
-  ctx.moveTo(64, 10);
-  ctx.lineTo(69, 58);
-  ctx.lineTo(118, 64);
-  ctx.lineTo(69, 70);
-  ctx.lineTo(64, 118);
-  ctx.lineTo(59, 70);
-  ctx.lineTo(10, 64);
-  ctx.lineTo(59, 58);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(64, 10); ctx.lineTo(69, 58); ctx.lineTo(118, 64); ctx.lineTo(69, 70);
+  ctx.lineTo(64, 118); ctx.lineTo(59, 70); ctx.lineTo(10, 64); ctx.lineTo(59, 58);
+  ctx.closePath(); ctx.fill();
 
   return finalizeTexture(c, { repeatX: 1, repeatY: 1, srgb: true, clamp: true });
 }
 
-// Glowing Golden Musical Eighth-Note Sprite (bursts out of chimneys on PERFECT! rhythm drops!)
 function createMusicNoteSprite() {
   const c = makeCanvas(128, 128);
   const ctx = c.getContext('2d');
 
-  // Soft warm golden aura behind the note
   const g = ctx.createRadialGradient(64, 68, 4, 64, 64, 56);
   g.addColorStop(0, 'rgba(255, 246, 200, 0.85)');
   g.addColorStop(0.45, 'rgba(255, 206, 98, 0.35)');
@@ -973,22 +1141,17 @@ function createMusicNoteSprite() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
 
-  // Crisp glowing ♪ musical eighth note silhouette
   ctx.fillStyle = '#fff9df';
   ctx.strokeStyle = '#fff9df';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Oval notehead
   ctx.save();
   ctx.translate(48, 88);
   ctx.rotate(-0.34);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 19, 13, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, 19, 13, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // Stem & graceful curved flag
   ctx.lineWidth = 9;
   ctx.beginPath();
   ctx.moveTo(62, 84);
@@ -1000,7 +1163,7 @@ function createMusicNoteSprite() {
 }
 
 // ---------------------------------------------------------------------------
-// 11. Painterly Nordic Twilight + Warm Hearth Bounce PMREM Environment Map
+// 10. Painterly Nordic Twilight + Warm Hearth Bounce PMREM Environment Map
 // ---------------------------------------------------------------------------
 export function createTwilightEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1021,16 +1184,15 @@ export function createTwilightEnvMap(renderer) {
         varying vec3 vDir;
         void main() {
           float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 ground = vec3(0.11, 0.12, 0.21);
-          vec3 horizon = vec3(0.24, 0.34, 0.54);
+          vec3 ground = vec3(0.11, 0.12, 0.22);
+          vec3 horizon = vec3(0.24, 0.34, 0.56);
           vec3 zenith = vec3(0.03, 0.06, 0.16);
           vec3 col = mix(ground, horizon, smoothstep(0.32, 0.54, h));
           col = mix(col, zenith, smoothstep(0.54, 0.92, h));
-          // Soft aurora tint overhead & warm amber village glow below
           float aur = exp(-pow((vDir.y - 0.28) * 6.0, 2.0));
-          col += vec3(0.18, 0.72, 0.58) * aur * 0.55;
+          col += vec3(0.16, 0.78, 0.62) * aur * 0.62;
           float warm = exp(-pow((vDir.y + 0.04) * 7.0, 2.0));
-          col += vec3(1.15, 0.72, 0.36) * warm * 0.68;
+          col += vec3(1.22, 0.74, 0.34) * warm * 0.76;
           gl_FragColor = vec4(col, 1.0);
         }
       `
@@ -1055,9 +1217,15 @@ export function getTexturePack() {
     snow: createSnowTextures(),
     road: createRoadTextures(),
     ice: createIceTextures(),
+    moonMap: createMoonTexture(),
+    pineNeedle: createPineNeedlePack(),
+    shearlingFur: createShearlingFurPack(),
+    reindeerFur: createReindeerFurPack(),
+    velvetQuilt: createVelvetQuiltPack(),
+    balloonCanvas: createBalloonCanvasTexture(),
     windows: createWindowTextures(),
     clockface: createClockfaceTexture(),
-    sleighFiligree: createSleighFiligreeTexture(),
+    sleighFiligree: createSleighFiligreePack(),
     saddleBlanket: createSaddleBlanketTexture(),
     contactAO: createContactAOTexture(),
     shopSigns: [
@@ -1065,24 +1233,24 @@ export function getTexturePack() {
       createShopSignTexture('TOYSHOP', 0xc93a44),
       createShopSignTexture('COCOA', 0x388864)
     ],
-    chimneyBrick: createWallPack(0x93493f, 'brick'),
+    chimneyBrick: createWallPack(0x964a3e, 'brick'),
     vipBrick: createWallPack(0xb88b52, 'brick'),
     stoneWall: createWallPack(0x737d90, 'stone'),
     walls: [
-      createWallPack(0xeedfc4, 'timber'), // Warm cream limewash & walnut timber
-      createWallPack(0xa86842, 'logs'),   // Honey cedar alpine logs
-      createWallPack(0xd8b892, 'timber'), // Spiced ochre storybook plaster
-      createWallPack(0x9fb0a4, 'timber'), // Soft Nordic sage plaster
-      createWallPack(0xc07268, 'timber')  // Muted alpine terracotta-rose plaster
+      createWallPack(0xeedfc4, 'timber'),
+      createWallPack(0xa86842, 'logs'),
+      createWallPack(0xd8b892, 'timber'),
+      createWallPack(0x9fb0a4, 'timber'),
+      createWallPack(0xc07268, 'timber')
     ],
     vipWall: createWallPack(0xf4e8d2, 'timber'),
     roofs: [
-      createShinglePack(0x8e2d34), // Warm storybook crimson slate
-      createShinglePack(0x27584a), // Deep pine-verdigris shingle
-      createShinglePack(0x3a4d6b), // Weathered alpine blue-slate
-      createShinglePack(0x924732)  // Toasted terracotta shingle
+      createShinglePack(0x8e2d34),
+      createShinglePack(0x27584a),
+      createShinglePack(0x3a4d6b),
+      createShinglePack(0x924732)
     ],
-    vipRoof: createShinglePack(0x2b625c), // Patinated storybook verdigris copper!
+    vipRoof: createShinglePack(0x2b625c),
     giftWraps: [
       createGiftWrapTexture(0xc92c3e, 0xf6cf6b, 0),
       createGiftWrapTexture(0x227c56, 0xf7ecd2, 1),
