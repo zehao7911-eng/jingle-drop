@@ -19,6 +19,8 @@ import {
   mergeGroupByMaterial,
   createMarketStall,
   createFloatingBell,
+  createSkyBoostHoop,
+  createGremlinSnowball,
   createGrandTree,
   createCandyLamp,
   createSnowman,
@@ -29,10 +31,11 @@ import {
 // Constants & Mobile Portrait-First Rhythm Tuning
 // ---------------------------------------------------------------------------
 const RUN_DURATION = 50.0;
-const ACT2_TIME = 16.0;
-const ACT3_TIME = 37.0;
+const ACT2_TIME = 15.0;
+const ACT3_TIME = 35.0;
+const SUPERNOVA_TIME = 44.0;
 const GRAVITY = 34.0;
-const THROW_COOLDOWN = 0.17;
+const THROW_COOLDOWN = 0.15;
 const FEVER_THRESHOLD = 5;
 const FEVER_DURATION = 7.0;
 const PLAZA_CENTER = new THREE.Vector3(0, 0, -256);
@@ -97,6 +100,8 @@ const crystalRow = document.querySelector('.crystal-row');
 const feverTimerTrack = document.getElementById('fever-timer-track');
 const feverFill = document.getElementById('fever-fill');
 const feverBanner = document.getElementById('fever-banner');
+const supernovaBanner = document.getElementById('supernova-banner');
+const frostSplat = document.getElementById('frost-splat');
 const camBtn = document.getElementById('cam-btn');
 const camText = document.getElementById('cam-text');
 const muteBtn = document.getElementById('mute-btn');
@@ -575,6 +580,8 @@ scene.add(worldGroup);
 
 let cottages = [];
 let floatingBells = [];
+let skyHoops = [];
+let activeSnowballs = [];
 let grandTree = null;
 let activeGifts = [];
 let particles = [];
@@ -602,10 +609,21 @@ const state = {
   flashIntensity: 0,
   shakeIntensity: 0,
   groovePunch: 0,
+  turboBoost: 0,
+  hitStop: 0,
   auroraPulse: 0,
   actBlend: 0,
   perfectStreak: 0,
   santaCheer: 0,
+  isPointerDown: false,
+  holdTime: 0,
+  streamTimer: 0,
+  streamStep: 0,
+  snowballTimer: 3.6,
+  supernovaActive: false,
+  supernovaTaps: 0,
+  hoopsCleared: 0,
+  snowballsShattered: 0,
   camMode: 'action',
   throwCooldown: 0,
   throwAnim: 0,
@@ -661,6 +679,8 @@ function buildVillage() {
 
   cottages = [];
   floatingBells = [];
+  skyHoops = [];
+  activeSnowballs = [];
   activeGifts = [];
   particles = [];
   shockwaves = [];
@@ -740,6 +760,25 @@ function buildVillage() {
     const bell = createFloatingBell(idx, bx, by, bz);
     worldGroup.add(bell.group);
     floatingBells.push(bell);
+  });
+
+  // 8 Choreographed Golden Sky-Boost Hoops weaving left/center/right along the flight path!
+  const hoopSpecs = [
+    [-28, 3.0],
+    [-54, -3.2],
+    [-80, 0.2],
+    [-108, 3.3],
+    [-136, -3.2],
+    [-164, 3.1],
+    [-190, -2.9],
+    [-212, 0.0]
+  ];
+  hoopSpecs.forEach(([hz, laneOff], idx) => {
+    const cx = getValleyX(hz);
+    const yaw = Math.atan(getValleySlope(hz));
+    const hoop = createSkyBoostHoop(idx, cx + laneOff, 11.0, hz, yaw);
+    worldGroup.add(hoop.group);
+    skyHoops.push(hoop);
   });
 
   grandTree = createGrandTree(PLAZA_CENTER.x, PLAZA_CENTER.z);
@@ -920,9 +959,13 @@ function updateHud() {
   if (hudCache.fever !== isFever) {
     hudCache.fever = isFever;
     feverShell.classList.toggle('active', isFever);
-    feverBanner.classList.toggle('hidden', !isFever);
     crystalRow.classList.toggle('hidden', isFever);
     feverTimerTrack.classList.toggle('hidden', !isFever);
+  }
+  const showFeverBanner = isFever && !state.supernovaActive;
+  if (hudCache.showFeverBanner !== showFeverBanner) {
+    hudCache.showFeverBanner = showFeverBanner;
+    feverBanner.classList.toggle('hidden', !showFeverBanner);
   }
 
   if (isFever) {
@@ -1173,6 +1216,11 @@ function updateAimTarget(beat) {
     }
   };
 
+  for (const sb of activeSnowballs) {
+    if (!sb.resolved) {
+      considerTarget('snowball', sb, sb.pos, 0.16);
+    }
+  }
   for (const c of cottages) {
     if (!c.delivered) {
       considerTarget('cottage', c, c.chimneyWorldPos, 0.028);
@@ -1227,7 +1275,10 @@ function updateAimVisualizerGeometry(beat) {
   let arcColor = beat.inPerfectWindow ? 0xfff3a6 : 0xffd878;
   let reticleScale = 1.0 + beat.beatPulse * 0.14;
   if (state.lockedTarget) {
-    if (state.lockedTarget.kind === 'cottage' && !state.lockedTarget.obj.isOpen) {
+    if (state.lockedTarget.kind === 'snowball') {
+      arcColor = 0x76f4ff; // Urgent icy-cyan COUNTER-SHATTER lock!
+      reticleScale = 1.45 + beat.beatPulse * 0.22;
+    } else if (state.lockedTarget.kind === 'cottage' && !state.lockedTarget.obj.isOpen) {
       arcColor = 0xff6670;
       reticleScale = 1.08;
     } else if (beat.inPerfectWindow) {
@@ -1296,7 +1347,118 @@ function launchSingleGift(startPos, targetPos, intendedTarget, { isBonus = false
   });
 }
 
-function triggerThrow() {
+function triggerFrostSplat() {
+  audio.playSnowballHit();
+  state.shakeIntensity = Math.max(state.shakeIntensity, 0.44);
+  state.turboBoost = 0;
+  if (frostSplat) {
+    frostSplat.classList.add('active');
+    window.clearTimeout(triggerFrostSplat._tid);
+    triggerFrostSplat._tid = window.setTimeout(() => {
+      frostSplat.classList.remove('active');
+    }, 260);
+  }
+  spawnSnowPuff(state.sleighPos.clone().add(new THREE.Vector3(0, 0.6, -1.6)));
+  spawnWorldPopup(state.sleighPos.clone().add(new THREE.Vector3(0, 1.4, -2.0)), '❄️ SNOWBALL HIT!', 'miss');
+  resetCombo();
+}
+
+function spawnGremlinSnowballAttack() {
+  if (state.mode !== 'PLAYING' || state.inOrbit || state.act === 3) return;
+  if (activeSnowballs.length >= 2) return;
+
+  // Pick the closest upcoming cottage (18..48 units ahead) to hurl a glowing frostball toward Santa!
+  let source = null;
+  let bestDz = 999;
+  for (const c of cottages) {
+    const dz = state.sleighPos.z - c.chimneyWorldPos.z;
+    if (dz > 18 && dz < 48 && dz < bestDz) {
+      bestDz = dz;
+      source = c;
+    }
+  }
+  if (!source) return;
+
+  const startPos = source.chimneyWorldPos.clone().add(new THREE.Vector3(0, 1.6, 0));
+  const leadZ = state.sleighPos.z - 8.5;
+  const targetX = THREE.MathUtils.clamp(state.sleighPos.x, getValleyX(leadZ) - 4.0, getValleyX(leadZ) + 4.0);
+  const targetPos = new THREE.Vector3(targetX, state.sleighPos.y + 0.3, leadZ);
+  const sbMesh = createGremlinSnowball(startPos);
+  worldGroup.add(sbMesh.group);
+
+  audio.playSnowballWarning();
+  spawnWorldPopup(startPos, '❄️ SMASH IT!', 'counter');
+
+  activeSnowballs.push({
+    ...sbMesh,
+    sourceCottage: source,
+    startPos,
+    targetPos,
+    pos: startPos.clone(),
+    age: 0,
+    duration: 1.55,
+    resolved: false
+  });
+}
+
+function shatterSnowball(sb, timing = null) {
+  if (!sb || sb.resolved) return;
+  sb.resolved = true;
+  worldGroup.remove(sb.group);
+
+  const tInfo = timing || { grade: 'GREAT', mult: 1.4, feverGain: 1 };
+  const tempoCfg = audio.getTempoConfig();
+  const pts = Math.round(500 * tInfo.mult * tempoCfg.scoreMult * (state.feverTimer > 0 ? 1.5 : 1));
+  state.score += pts;
+  state.snowballsShattered++;
+  state.hitStop = 0.036; // Crisp AAA smash hit-stop punch!
+  state.turboBoost = Math.max(state.turboBoost, 0.92);
+  state.auroraPulse = 1.0;
+  state.santaCheer = 1.0;
+  hideOnboardingHint();
+  recordTimingHit(tInfo, false);
+  awardComboAndFever(true, tInfo);
+
+  audio.playIceShatter();
+  triggerImpactFlash(sb.pos, 0x80f4ff, 18, 0.24);
+  spawnConfettiBurst(sb.pos, 26, 1.25, true);
+  spawnShockwave(sb.pos, 0x84f6ff, 9.5);
+  spawnWorldPopup(sb.pos, `+${pts} ❄️ COUNTER!`, 'counter');
+
+  // RICOCHET a blazing golden mega-gift right back into the source cottage (or nearest unlit chimney)!
+  let counterTarget = null;
+  if (sb.sourceCottage && !sb.sourceCottage.delivered) {
+    counterTarget = { kind: 'cottage', obj: sb.sourceCottage, pos: sb.sourceCottage.chimneyWorldPos.clone() };
+  } else {
+    const near = findNearestUnlitTargets(sb.pos, null, 1, 56);
+    if (near.length > 0) counterTarget = near[0];
+  }
+  if (counterTarget) {
+    launchSingleGift(sb.pos.clone(), counterTarget.pos, counterTarget, { isBonus: true, timing: tInfo });
+  }
+}
+
+function triggerSupernova() {
+  if (state.supernovaActive || state.mode !== 'PLAYING') return;
+  state.supernovaActive = true;
+  state.auroraPulse = 1.0;
+  state.turboBoost = 1.0;
+  if (supernovaBanner) supernovaBanner.classList.remove('hidden');
+  audio.playFeverStart();
+  audio.setModes({ fever: true, finale: true, combo: Math.max(state.combo, 10) });
+  showActToast('★ CHRISTMAS SUPERNOVA! ★', 'TAP FAST — UNLEASH THE GOLDEN METEOR SHOWER!');
+  if (grandTree) {
+    spawnShockwave(grandTree.starWorldPos, 0xffe878, 22.0);
+    spawnShockwave(new THREE.Vector3(PLAZA_CENTER.x, 1.8, PLAZA_CENTER.z), 0xffdc72, 28.0);
+    for (let i = 0; i < 3; i++) {
+      spawnFirework(
+        grandTree.starWorldPos.clone().add(new THREE.Vector3((i - 1) * 10, 6 + i * 2, (Math.random() - 0.5) * 10))
+      );
+    }
+  }
+}
+
+function triggerThrow({ isStream = false } = {}) {
   if (state.mode === 'FINISHED') return;
 
   const isOpeningLaunch = state.mode === 'READY';
@@ -1309,28 +1471,84 @@ function triggerThrow() {
 
   if (state.throwCooldown > 0) return;
 
+  // When holding finger to steer across open road, only fire HOLD-stream gifts when locked onto an active target (or in Overdrive/Supernova)!
+  if (isStream && !state.supernovaActive && state.feverTimer <= 0 && !state.lockedTarget) {
+    return;
+  }
+
+  // CHRISTMAS SUPERNOVA RAPID-TAP CLIMAX: every tap blasts a 3-gift golden meteor volley & firework!
+  if (state.supernovaActive && grandTree) {
+    state.throwCooldown = 0.095;
+    state.throwAnim = 1.0;
+    state.santaCheer = 1.0;
+    state.giftsThrown++;
+    state.giftsDelivered++;
+    state.beatHitFlash = 1.0;
+    state.groovePunch = 0.85;
+    state.supernovaTaps++;
+
+    const tempoCfg = audio.getTempoConfig();
+    const pts = Math.round(320 * tempoCfg.scoreMult);
+    state.score += pts;
+    state.combo++;
+    if (state.combo > state.bestCombo) state.bestCombo = state.combo;
+    pulseComboBadge();
+    audio.playSupernovaBurst(state.supernovaTaps);
+
+    const startPos = getSantaThrowOrigin(new THREE.Vector3());
+    for (let k = -1; k <= 1; k++) {
+      const targetPos = grandTree.starWorldPos.clone().add(new THREE.Vector3(k * 2.2, (k === 0 ? 0.5 : -1.2), k * 1.4));
+      launchSingleGift(startPos, targetPos, { kind: 'tree', obj: grandTree, pos: grandTree.starWorldPos.clone() }, {
+        isBonus: true,
+        timing: { grade: 'PERFECT', mult: 2.0, feverGain: 0, barIndex: 0 }
+      });
+    }
+    if (state.supernovaTaps % 2 === 1) {
+      spawnFirework(
+        grandTree.starWorldPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 18, 4 + Math.random() * 9, (Math.random() - 0.5) * 16))
+      );
+    }
+    spawnWorldPopup(grandTree.starWorldPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 1.5, 0)), `+${pts} ★ SUPERNOVA!`, 'bell');
+    return;
+  }
+
   // Evaluate player tap timing right against the live Web Audio rhythm grid!
   const timing = isOpeningLaunch
     ? { grade: 'PERFECT', mult: 2.0, feverGain: 2, offsetSec: 0, barIndex: 0 }
-    : audio.evaluateTapTiming();
+    : isStream
+      ? { grade: 'GREAT', mult: 1.35, feverGain: 1, offsetSec: 0, barIndex: audio.getBeatState().barIndex }
+      : audio.evaluateTapTiming();
 
   const isFever = state.feverTimer > 0;
-  state.throwCooldown = isFever ? THROW_COOLDOWN * 0.78 : THROW_COOLDOWN;
+  state.throwCooldown = isFever ? THROW_COOLDOWN * 0.72 : THROW_COOLDOWN;
   state.throwAnim = 1.0;
   state.giftsThrown++;
   state.beatHitFlash = timing.grade === 'PERFECT' ? 1.0 : timing.grade === 'GREAT' ? 0.65 : 0.25;
 
-  // Immediate rhythmic audio + HUD confirmation on tap!
-  audio.playToss(isFever, timing.grade, timing.barIndex);
-  if (state.lockedTarget) {
-    showBeatJudge(timing.grade);
+  // Immediate Hero Counter-Shatter if tapping an incoming Gremlin Snowball!
+  if (state.lockedTarget && state.lockedTarget.kind === 'snowball' && !state.lockedTarget.obj.resolved) {
+    const sb = state.lockedTarget.obj;
+    if (sb.pos.distanceTo(state.sleighPos) < 28) {
+      shatterSnowball(sb, timing);
+      return;
+    }
+  }
+
+  // Immediate rhythmic audio + HUD confirmation on tap or HOLD stream!
+  if (isStream) {
+    audio.playStreamTick(state.streamStep++);
+  } else {
+    audio.playToss(isFever, timing.grade, timing.barIndex);
+    if (state.lockedTarget) {
+      showBeatJudge(timing.grade);
+    }
   }
 
   const startPos = getSantaThrowOrigin(new THREE.Vector3());
   const aimPos = state.aimTargetPos.clone();
   const locked = state.lockedTarget ? { ...state.lockedTarget } : null;
 
-  launchSingleGift(startPos, aimPos, locked, { isBonus: false, timing });
+  launchSingleGift(startPos, aimPos, locked, { isBonus: isStream, timing });
 
   if (isFever) {
     const candidates = findNearestUnlitTargets(aimPos, locked ? locked.obj : null, 2, 48);
@@ -1566,6 +1784,9 @@ function hitGrandTreeStar(timing = null) {
   }
 
   const allLit = grandTree.litTierCount >= grandTree.tiers.length;
+  if (allLit && !state.supernovaActive && state.mode === 'PLAYING') {
+    triggerSupernova();
+  }
   const pts = Math.round((allLit ? 450 : 250) * tInfo.mult * tempoCfg.scoreMult * (state.feverTimer > 0 ? 1.5 : 1));
   state.score += pts;
 
@@ -1621,11 +1842,21 @@ function updateGifts(dt) {
 
     let resolved = false;
 
-    for (const b of floatingBells) {
-      if (!b.hit && g.pos.distanceTo(b.group.position) <= b.hitRadius) {
-        hitFloatingBell(b, g.timing);
+    for (const sb of activeSnowballs) {
+      if (!sb.resolved && g.pos.distanceTo(sb.pos) <= 2.6) {
+        shatterSnowball(sb, g.timing);
         resolved = true;
         break;
+      }
+    }
+
+    if (!resolved) {
+      for (const b of floatingBells) {
+        if (!b.hit && g.pos.distanceTo(b.group.position) <= b.hitRadius) {
+          hitFloatingBell(b, g.timing);
+          resolved = true;
+          break;
+        }
       }
     }
 
@@ -1777,6 +2008,98 @@ function updateWorldEntities(dt, beat, isNewBeat) {
     b.group.visible = !passedSleigh && distCam > 17.5;
   }
 
+  // Update 8 Golden Sky-Boost Hoops (Steer Santa's sleigh through for Turbo Boost + Points!)
+  for (const h of skyHoops) {
+    if (h.passed) continue;
+    const dz = h.basePos.z - state.sleighPos.z;
+    const inFront = !state.inOrbit && dz < 3.5 && dz > -112;
+    h.group.visible = inFront;
+    if (!inFront) continue;
+
+    h.group.position.y = h.basePos.y + Math.sin(beat.beatFloat * Math.PI * 0.5 + h.phase) * 0.35;
+    h.spinner.rotation.z += dt * (1.8 + beat.beatPulse * 2.0);
+    h.portalMat.opacity = 0.36 + beat.beatPulse * 0.38;
+
+    // Check Santa flying cleanly through the hoop!
+    if (state.mode === 'PLAYING' && Math.abs(state.sleighPos.z - h.basePos.z) < 3.0) {
+      const distXY = Math.hypot(state.sleighPos.x - h.basePos.x, state.sleighPos.y - h.group.position.y);
+      if (distXY <= h.radius + 1.15) {
+        h.passed = true;
+        h.group.visible = false;
+        state.hoopsCleared++;
+        state.turboBoost = 1.0;
+        state.auroraPulse = Math.max(state.auroraPulse, 0.85);
+        state.santaCheer = 1.0;
+        hideOnboardingHint();
+        const tempoCfg = audio.getTempoConfig();
+        const pts = Math.round(400 * tempoCfg.scoreMult * (state.feverTimer > 0 ? 1.5 : 1));
+        state.score += pts;
+        awardComboAndFever(false, { grade: 'GREAT', mult: 1.4, feverGain: 1 });
+        audio.playBoostRing(state.combo);
+        triggerImpactFlash(state.sleighPos, 0xffe478, 15, 0.16);
+        spawnConfettiBurst(h.group.position, 22, 1.2, true);
+        spawnShockwave(h.group.position, 0xffe880, 10.5);
+        spawnWorldPopup(h.group.position, `+${pts} ⚡ SKY BOOST!`, 'gold');
+      }
+    }
+  }
+
+  // Periodic Mischievous Rooftop Snowball Attacks (Active Counter-Shatter or Swerve Dodge!)
+  if (state.mode === 'PLAYING' && !state.inOrbit && state.runTime >= 3.2 && state.runTime < ACT3_TIME - 2.2) {
+    state.snowballTimer -= dt;
+    if (state.snowballTimer <= 0) {
+      spawnGremlinSnowballAttack();
+      state.snowballTimer = state.act === 2 ? 2.75 : 3.65;
+    }
+  }
+
+  for (let i = activeSnowballs.length - 1; i >= 0; i--) {
+    const sb = activeSnowballs[i];
+    if (sb.resolved) {
+      activeSnowballs.splice(i, 1);
+      continue;
+    }
+    sb.age += dt;
+    const u = sb.age / sb.duration;
+    // Track sleigh Z smoothly so the snowball meets Santa right at flight plane, while locking X for fair swerve-dodging!
+    sb.pos.x = THREE.MathUtils.lerp(sb.startPos.x, sb.targetPos.x, Math.min(u, 1.2));
+    sb.pos.z = THREE.MathUtils.lerp(sb.startPos.z, state.sleighPos.z + 2.0, Math.min(u, 1.2));
+    sb.pos.y = THREE.MathUtils.lerp(sb.startPos.y, state.sleighPos.y + 0.4, Math.min(u, 1.0)) + Math.sin(Math.min(u, 1.0) * Math.PI) * 3.8;
+    sb.group.position.copy(sb.pos);
+    sb.core.rotation.x += dt * 4.5;
+    sb.core.rotation.y += dt * 5.2;
+    sb.targetRing.lookAt(camera.position);
+    sb.pulseRing.lookAt(camera.position);
+    sb.pulseRing.scale.setScalar(1.0 + (1.0 - beat.beatPhase) * 0.55);
+
+    if (Math.random() < 0.65) {
+      spawnTrailSpark(sb.pos, 0x7eeeff, 0.72, texPack.bokehSnowSprite);
+    }
+
+    // Check Santa collision vs heroic Close Swerve Dodge!
+    if (u >= 0.86 && u <= 1.04) {
+      const dx = Math.abs(sb.pos.x - state.sleighPos.x);
+      if (dx < 2.25) {
+        sb.resolved = true;
+        worldGroup.remove(sb.group);
+        activeSnowballs.splice(i, 1);
+        triggerFrostSplat();
+        continue;
+      }
+    }
+    if (u > 1.08) {
+      sb.resolved = true;
+      worldGroup.remove(sb.group);
+      activeSnowballs.splice(i, 1);
+      // Player swerved cleanly past the incoming snowball -> reward CLOSE DODGE!
+      const pts = 250;
+      state.score += pts;
+      state.turboBoost = Math.max(state.turboBoost, 0.7);
+      audio.playBoostRing(state.combo);
+      spawnWorldPopup(state.sleighPos.clone().add(new THREE.Vector3(0, 1.4, -2.5)), `+${pts} ⚡ DODGE!`, 'counter');
+    }
+  }
+
   if (grandTree) {
     if (grandTree.hitCooldown > 0) grandTree.hitCooldown = Math.max(0, grandTree.hitCooldown - dt);
     grandTree.star.rotation.y += dt * 1.4;
@@ -1836,6 +2159,7 @@ function updateWorldEntities(dt, beat, isNewBeat) {
   state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 1.4);
   state.beatHitFlash = Math.max(0, state.beatHitFlash - dt * 4.5);
   state.groovePunch = Math.max(0, state.groovePunch - dt * 6.0);
+  state.turboBoost = Math.max(0, state.turboBoost - dt * 0.65);
   state.auroraPulse = Math.max(0, state.auroraPulse - dt * 1.4);
   state.santaCheer = Math.max(0, state.santaCheer - dt * 2.6);
 }
@@ -1849,16 +2173,22 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
   const curRect = getStageRect();
   const isShort = curRect.height < 680 || curRect.width > curRect.height;
   const baseFov = isWideCam ? 68 : isShort ? 64 : 61;
-  const desiredFov = baseFov + state.feverBlend * 7.5 + beat.beatPulse * 0.7 + state.groovePunch * 1.4;
+  const desiredFov =
+    baseFov +
+    state.feverBlend * 6.8 +
+    state.turboBoost * 6.4 +
+    (state.supernovaActive ? 5.2 : 0) +
+    beat.beatPulse * 0.8 +
+    state.groovePunch * 1.6;
   if (Math.abs(camera.fov - desiredFov) > 0.04) {
-    camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 6);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 6.5);
     camera.updateProjectionMatrix();
   }
 
   if (state.mode === 'READY') {
     state.sleighPos.set(Math.sin(state.elapsed * 0.72) * 0.55, 10.8 + hoverBob, 6.5);
     state.sleighYaw = Math.sin(state.elapsed * 0.72) * 0.035;
-    state.sleighBank = THREE.MathUtils.lerp(state.sleighBank, -state.pointerNdc.x * 0.14, dt * 5);
+    state.sleighBank = THREE.MathUtils.lerp(state.sleighBank, -state.pointerNdc.x * 0.16, dt * 5);
 
     sleigh.root.position.copy(state.sleighPos);
     sleigh.root.rotation.set(0.03, state.sleighYaw, state.sleighBank);
@@ -1877,19 +2207,23 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
       state.auroraPulse = 1.0;
       audio.playActFanfare(2);
       phaseBanner.textContent = 'FROSTBRIDGE MARKET';
-      showActToast('FROSTBRIDGE MARKET!', 'Tap on the beat for ×2 PERFECT drops!');
+      showActToast('FROSTBRIDGE MARKET!', 'Weave Hoops · Hold to Stream · Smash Snowballs!');
     } else if (state.act === 2 && state.runTime >= ACT3_TIME) {
       state.act = 3;
       state.auroraPulse = 1.0;
       audio.playActFanfare(3);
       phaseBanner.textContent = 'STARLIGHT FINALE';
       audio.setModes({ fever: isFever, finale: true, combo: state.combo });
-      showActToast('STARLIGHT FINALE!', 'Tap the Grand Tree Star ON THE BEAT!');
+      showActToast('STARLIGHT FINALE!', 'Light all 7 Tree Tiers — HOLD or TAP ON BEAT!');
       state.orbitAngle = Math.atan2(
         state.sleighPos.z - PLAZA_CENTER.z,
         state.sleighPos.x - PLAZA_CENTER.x
       );
       state.inOrbit = true;
+    }
+
+    if (state.act === 3 && !state.supernovaActive && state.runTime >= SUPERNOVA_TIME) {
+      triggerSupernova();
     }
 
     if (state.runTime >= RUN_DURATION) {
@@ -1904,28 +2238,32 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
       const slope = getValleySlope(targetZ);
       const roadYaw = Math.atan(slope);
 
-      const swayX = THREE.MathUtils.clamp(state.pointerNdc.x * 2.4, -2.3, 2.3);
-      state.sleighPos.x = THREE.MathUtils.lerp(state.sleighPos.x, curveX + swayX, dt * 3.6);
-      state.sleighPos.y = THREE.MathUtils.lerp(state.sleighPos.y, 11.0 + hoverBob, dt * 4);
+      // Direct responsive sleigh carving across full lane width to weave through Sky-Boost Hoops & dodge snowballs!
+      const swayX = THREE.MathUtils.clamp(state.pointerNdc.x * 5.2, -4.6, 4.6);
+      state.sleighPos.x = THREE.MathUtils.lerp(state.sleighPos.x, curveX + swayX, dt * 6.4);
+      state.sleighPos.y = THREE.MathUtils.lerp(state.sleighPos.y, 11.0 + hoverBob + state.turboBoost * 0.45, dt * 4.5);
       state.sleighPos.z = targetZ;
 
-      const targetBank = -state.pointerNdc.x * 0.20 - slope * 0.50;
-      state.sleighBank = THREE.MathUtils.lerp(state.sleighBank, targetBank, dt * 5);
-      state.sleighYaw = THREE.MathUtils.lerp(state.sleighYaw, roadYaw - state.pointerNdc.x * 0.12, dt * 4.5);
+      const lateralVel = (curveX + swayX) - state.sleighPos.x;
+      const targetBank = THREE.MathUtils.clamp(-lateralVel * 0.14 - slope * 0.46, -0.38, 0.38);
+      state.sleighBank = THREE.MathUtils.lerp(state.sleighBank, targetBank, dt * 7.5);
+      state.sleighYaw = THREE.MathUtils.lerp(state.sleighYaw, roadYaw - state.pointerNdc.x * 0.16, dt * 6.0);
 
       sleigh.root.position.copy(state.sleighPos);
-      sleigh.root.rotation.set(0.03, state.sleighYaw, state.sleighBank);
+      sleigh.root.rotation.set(0.03 + state.turboBoost * 0.04, state.sleighYaw, state.sleighBank);
 
       const camBack = isWideCam ? 15.4 : 12.6;
       const camHeight = isWideCam ? 8.2 : 5.8;
-      const behindX = getValleyX(targetZ + camBack) + (state.sleighPos.x - curveX) * 0.42;
+      const behindX = getValleyX(targetZ + camBack) + (state.sleighPos.x - curveX) * 0.52;
       const lookZ = targetZ - 32;
-      const lookX = getValleyX(lookZ) * 0.72 + state.sleighPos.x * 0.28;
+      const lookX = getValleyX(lookZ) * 0.68 + state.sleighPos.x * 0.32;
 
-      camera.position.lerp(tmpV1.set(behindX, state.sleighPos.y + camHeight, targetZ + camBack), dt * 6);
+      camera.position.lerp(tmpV1.set(behindX, state.sleighPos.y + camHeight, targetZ + camBack), dt * 6.5);
       camera.lookAt(lookX, 7.6, lookZ);
     } else {
-      state.orbitAngle -= dt * 0.40;
+      const tierBoost = grandTree ? grandTree.litTierCount * 0.03 : 0;
+      const orbitSpd = 0.42 + tierBoost + (state.supernovaActive ? 0.16 : 0);
+      state.orbitAngle -= dt * orbitSpd;
       const tx = PLAZA_CENTER.x + Math.cos(state.orbitAngle) * ORBIT_RADIUS;
       const tz = PLAZA_CENTER.z + Math.sin(state.orbitAngle) * ORBIT_RADIUS;
       state.sleighPos.x = THREE.MathUtils.lerp(state.sleighPos.x, tx, dt * 4.5);
@@ -2088,8 +2426,11 @@ function finishRun() {
   audio.playVictory();
   aimViz.group.visible = false;
   feverBanner.classList.add('hidden');
+  if (supernovaBanner) supernovaBanner.classList.add('hidden');
   beatBar.classList.add('hidden');
   beatJudge.classList.add('hidden');
+  state.isPointerDown = false;
+  state.supernovaActive = false;
   hideOnboardingHint();
 
   for (let i = 0; i < 4; i++) {
@@ -2195,6 +2536,8 @@ function resetGame(autoStart = false) {
   resultOverlay.classList.add('hidden');
   actToast.classList.add('hidden');
   beatJudge.classList.add('hidden');
+  if (supernovaBanner) supernovaBanner.classList.add('hidden');
+  if (frostSplat) frostSplat.classList.remove('active');
   popupLayer.innerHTML = '';
 
   state.mode = autoStart ? 'PLAYING' : 'READY';
@@ -2223,10 +2566,21 @@ function resetGame(autoStart = false) {
   state.sleighYaw = 0;
   state.sleighBank = 0;
   state.groovePunch = 0;
+  state.turboBoost = 0;
+  state.hitStop = 0;
   state.auroraPulse = 0;
   state.actBlend = 0;
   state.perfectStreak = 0;
   state.santaCheer = 0;
+  state.isPointerDown = false;
+  state.holdTime = 0;
+  state.streamTimer = 0;
+  state.streamStep = 0;
+  state.snowballTimer = 3.4;
+  state.supernovaActive = false;
+  state.supernovaTaps = 0;
+  state.hoopsCleared = 0;
+  state.snowballsShattered = 0;
   state.paletteCounter = 0;
   phaseBanner.textContent = 'PINE VALLEY';
 
@@ -2278,10 +2632,24 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
   const isTouch = e.pointerType === 'touch';
   audio.unlock();
+  state.isPointerDown = true;
+  state.holdTime = 0;
+  state.streamTimer = 0;
+  state.streamStep = 0;
   setPointerFromClient(e.clientX, e.clientY, isTouch);
   spawnTouchRipple(e.clientX, e.clientY);
   updateAimTarget(audio.getBeatState());
-  triggerThrow();
+  triggerThrow({ isStream: false });
+});
+
+const releasePointer = () => {
+  state.isPointerDown = false;
+  state.holdTime = 0;
+};
+window.addEventListener('pointerup', releasePointer);
+window.addEventListener('pointercancel', releasePointer);
+canvas.addEventListener('pointerleave', (e) => {
+  if (e.pointerType !== 'touch') releasePointer();
 });
 
 // Prevent iOS Safari / Android Chrome / WeChat pull-to-refresh, rubber-band scroll & pinch zoom!
@@ -2340,13 +2708,22 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Space') {
     e.preventDefault();
-    updateAimTarget(audio.getBeatState());
-    triggerThrow();
+    if (!e.repeat) {
+      keysDown.add('Space');
+      state.holdTime = 0;
+      state.streamTimer = 0;
+      state.streamStep = 0;
+      updateAimTarget(audio.getBeatState());
+      triggerThrow({ isStream: false });
+    }
     return;
   }
   keysDown.add(e.code);
 });
-window.addEventListener('keyup', (e) => keysDown.delete(e.code));
+window.addEventListener('keyup', (e) => {
+  keysDown.delete(e.code);
+  if (e.code === 'Space') state.holdTime = 0;
+});
 
 function applyKeyboardAim(dt) {
   let dx = 0;
@@ -2445,8 +2822,15 @@ function animate(now) {
     return;
   }
   const rawDt = (now - lastTime) / 1000;
-  const dt = Math.min(rawDt, 0.05);
+  const clampedDt = Math.min(rawDt, 0.05);
   lastTime = now;
+
+  // Crisp AAA micro hit-stop slow-mo crunch on Counter-Shatters!
+  let dt = clampedDt;
+  if (state.hitStop > 0) {
+    state.hitStop = Math.max(0, state.hitStop - clampedDt);
+    dt = clampedDt * 0.16;
+  }
 
   // On mobile GPUs, update directional shadow map every 2nd frame -> halves shadow pass GPU cost!
   if (IS_MOBILE) {
@@ -2498,6 +2882,21 @@ function animate(now) {
   sky.uniforms.uFever.value = THREE.MathUtils.lerp(sky.uniforms.uFever.value, targetAur, dt * 2.5);
   warmRimLight.intensity = 0.40 + state.actBlend * 0.08 + state.feverBlend * 0.14;
   sky.group.position.copy(state.sleighPos);
+
+  // HOLD-to-Stream Rapid-Fire Starlight Gift Fountain!
+  if (state.mode === 'PLAYING' && (state.isPointerDown || keysDown.has('Space'))) {
+    state.holdTime += dt;
+    if (state.holdTime >= 0.22) {
+      state.streamTimer -= dt;
+      if (state.streamTimer <= 0) {
+        updateAimTarget(beat);
+        triggerThrow({ isStream: true });
+        state.streamTimer = state.supernovaActive
+          ? 0.105
+          : Math.max(0.16, beat.secPerBeat * 0.46);
+      }
+    }
+  }
 
   applyKeyboardAim(dt);
   updateSleighAndCamera(dt, beat, isNewBeat);
