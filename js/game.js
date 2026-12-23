@@ -15,6 +15,7 @@ import {
   createInstancedPineForest,
   createInstancedBoulders,
   createInstancedRoadFences,
+  createInstancedSnowLanterns,
   mergeGroupByMaterial,
   createMarketStall,
   createFloatingBell,
@@ -354,17 +355,38 @@ function buildTerrain() {
   const pineSpecs = [];
   const boulderSpecs = [];
   const fenceSpecs = [];
+  const snowLanternSpecs = [];
 
-  const archZs = [-18, -70, -120, -172, -220];
+  const archZs = [-18, -62, -102, -158, -222];
   archZs.forEach((az) => {
     const cx = getValleyX(az);
     const yaw = Math.atan(getValleySlope(az));
-    const arch = createGarlandArchway(10.4, 10.2);
+    const isGrandGateway = az === -102 || az === -222;
+    const arch = createGarlandArchway(isGrandGateway ? 11.2 : 10.4, isGrandGateway ? 10.6 : 10.2, { isGrandGateway });
     arch.position.set(cx, 0, az);
     arch.rotation.y = yaw;
     staticPropsGroup.add(arch);
-    staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.2, az), intensity: 6.5 });
+    staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.2, az), intensity: isGrandGateway ? 8.2 : 6.5 });
   });
+
+  // Cozy Nordic "Lykta" snowball candle lanterns lining the lane margins & Frostbridge Market!
+  for (let z = -10; z >= -220; z -= 15) {
+    const cx = getValleyX(z);
+    const side = Math.abs(z) % 30 < 15 ? -1 : 1;
+    snowLanternSpecs.push({ x: cx + side * 5.35, y: 0.04, z, scale: 1.15 });
+    if (z <= -100 && z >= -205) {
+      snowLanternSpecs.push({ x: cx - side * 5.45, y: 0.04, z: z - 6.5, scale: 1.08 });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.35;
+    snowLanternSpecs.push({
+      x: PLAZA_CENTER.x + Math.cos(a) * 24.0,
+      y: 0.06,
+      z: PLAZA_CENTER.z + Math.sin(a) * 24.0,
+      scale: 1.28
+    });
+  }
 
   for (let z = 12; z >= -226; z -= 11) {
     const cx = getValleyX(z);
@@ -496,6 +518,10 @@ function buildTerrain() {
   terrainGroup.add(roadFences);
   reflector.registerHidden(roadFences);
 
+  const snowLanterns = createInstancedSnowLanterns(snowLanternSpecs);
+  terrainGroup.add(snowLanterns);
+  reflector.registerHidden(snowLanterns);
+
   scene.add(terrainGroup);
 }
 buildTerrain();
@@ -576,6 +602,10 @@ const state = {
   flashIntensity: 0,
   shakeIntensity: 0,
   groovePunch: 0,
+  auroraPulse: 0,
+  actBlend: 0,
+  perfectStreak: 0,
+  santaCheer: 0,
   camMode: 'action',
   throwCooldown: 0,
   throwAnim: 0,
@@ -776,7 +806,9 @@ function spawnWorldPopup(worldPos, text, kind = 'nice') {
 function showBeatJudge(grade) {
   beatJudge.classList.remove('hidden', 'perfect', 'great', 'good', 'miss', 'pop');
   if (grade === 'PERFECT') {
-    beatJudge.textContent = '✦ PERFECT! ×2.0';
+    beatJudge.textContent = state.perfectStreak >= 2
+      ? `✦ PERFECT ×${state.perfectStreak}! ×2.0`
+      : '✦ PERFECT! ×2.0';
     beatJudge.classList.add('perfect');
   } else if (grade === 'GREAT') {
     beatJudge.textContent = '★ GREAT! ×1.4';
@@ -793,7 +825,7 @@ function showBeatJudge(grade) {
   window.clearTimeout(showBeatJudge._tid);
   showBeatJudge._tid = window.setTimeout(() => {
     beatJudge.classList.add('hidden');
-  }, grade === 'PERFECT' ? 820 : 620);
+  }, grade === 'PERFECT' ? 860 : 620);
 }
 
 function showActToast(title, subtitle) {
@@ -829,9 +861,10 @@ function updateBeatBarUI(beat) {
   beatL2.style.opacity = fadeOuter.toFixed(2);
   beatR2.style.opacity = fadeOuter.toFixed(2);
 
-  const hitScale = 1.0 + beat.beatPulse * 0.34 + state.beatHitFlash * 0.35;
+  const hitScale = 1.0 + beat.beatPulse * 0.34 + state.beatHitFlash * 0.42;
   beatCenter.style.transform = `scale(${hitScale.toFixed(3)})`;
   beatBar.classList.toggle('in-window', beat.inPerfectWindow);
+  beatBar.classList.toggle('perfect-hit', state.beatHitFlash > 0.48);
 }
 
 const hudCache = {
@@ -1334,9 +1367,16 @@ function findNearestUnlitTargets(fromPos, excludeObj, limit = 2, maxDist = 46) {
 
 function recordTimingHit(timing, isBonus = false) {
   if (isBonus) return;
-  if (timing.grade === 'PERFECT') state.perfectHits++;
-  else if (timing.grade === 'GREAT') state.greatHits++;
-  else state.goodHits++;
+  if (timing.grade === 'PERFECT') {
+    state.perfectHits++;
+    state.perfectStreak++;
+  } else if (timing.grade === 'GREAT') {
+    state.greatHits++;
+    state.perfectStreak = 0;
+  } else {
+    state.goodHits++;
+    state.perfectStreak = 0;
+  }
 }
 
 function awardComboAndFever(isSpecial = false, timing = null) {
@@ -1344,13 +1384,22 @@ function awardComboAndFever(isSpecial = false, timing = null) {
   if (state.combo > state.bestCombo) state.bestCombo = state.combo;
   pulseComboBadge();
 
-  // Exciting rhythm streak milestones!
-  if (state.combo === 5) showActToast('5× GROOVE!', 'Harmony chords unlocked — keep the beat!');
-  else if (state.combo === 10) showActToast('10× SYMPHONY!', 'Full Christmas orchestra blazing!');
-  else if (state.combo === 15) showActToast('15× MAESTRO!', 'Unstoppable holiday rhythm legend!');
+  // Exciting rhythm streak milestones & celebratory Northern Lights sky swells!
+  if (state.combo === 5) {
+    state.auroraPulse = 1.0;
+    showActToast('5× GROOVE!', 'Harmony chords unlocked — keep the beat!');
+  } else if (state.combo === 10) {
+    state.auroraPulse = 1.0;
+    showActToast('10× SYMPHONY!', 'Full Christmas orchestra blazing!');
+  } else if (state.combo === 15) {
+    state.auroraPulse = 1.0;
+    showActToast('15× MAESTRO!', 'Unstoppable holiday rhythm legend!');
+  }
 
   if (timing && timing.grade === 'PERFECT') {
     state.groovePunch = Math.max(state.groovePunch, 1.0);
+    state.auroraPulse = Math.max(state.auroraPulse, 0.72);
+    state.santaCheer = 1.0;
   }
 
   audio.setModes({
@@ -1366,6 +1415,8 @@ function awardComboAndFever(isSpecial = false, timing = null) {
     if (state.feverCharge >= FEVER_THRESHOLD) {
       state.feverCharge = 0;
       state.feverTimer = FEVER_DURATION;
+      state.auroraPulse = 1.0;
+      state.santaCheer = 1.0;
       audio.playFeverStart();
       audio.setModes({ fever: true, finale: state.act === 3, combo: state.combo });
       triggerImpactFlash(state.sleighPos, 0xffd466, 16, 0.2);
@@ -1376,6 +1427,7 @@ function awardComboAndFever(isSpecial = false, timing = null) {
 
 function resetCombo() {
   state.combo = 0;
+  state.perfectStreak = 0;
   state.missedThrows++;
   showBeatJudge('MISS');
   audio.setModes({ fever: state.feverTimer > 0, finale: state.act === 3, combo: 0 });
@@ -1518,9 +1570,11 @@ function hitGrandTreeStar(timing = null) {
   state.score += pts;
 
   audio.playGrandTreeHit(grandTree.litTierCount);
+  state.auroraPulse = 1.0;
   triggerImpactFlash(grandTree.starWorldPos, 0xffe06e, 18, 0.22);
   spawnConfettiBurst(grandTree.starWorldPos, 28, 1.25, true);
-  spawnShockwave(grandTree.starWorldPos, 0xffe878, 12.0);
+  spawnShockwave(grandTree.starWorldPos, 0xffe878, 15.0);
+  spawnShockwave(new THREE.Vector3(PLAZA_CENTER.x, 1.8, PLAZA_CENTER.z), 0xffdc72, 23.0);
 
   for (let i = 0; i < 2; i++) {
     const fwPos = grandTree.starWorldPos.clone().add(
@@ -1782,6 +1836,8 @@ function updateWorldEntities(dt, beat, isNewBeat) {
   state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 1.4);
   state.beatHitFlash = Math.max(0, state.beatHitFlash - dt * 4.5);
   state.groovePunch = Math.max(0, state.groovePunch - dt * 6.0);
+  state.auroraPulse = Math.max(0, state.auroraPulse - dt * 1.4);
+  state.santaCheer = Math.max(0, state.santaCheer - dt * 2.6);
 }
 
 function updateSleighAndCamera(dt, beat, isNewBeat) {
@@ -1818,10 +1874,14 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
 
     if (state.act === 1 && state.runTime >= ACT2_TIME) {
       state.act = 2;
+      state.auroraPulse = 1.0;
+      audio.playActFanfare(2);
       phaseBanner.textContent = 'FROSTBRIDGE MARKET';
       showActToast('FROSTBRIDGE MARKET!', 'Tap on the beat for ×2 PERFECT drops!');
     } else if (state.act === 2 && state.runTime >= ACT3_TIME) {
       state.act = 3;
+      state.auroraPulse = 1.0;
+      audio.playActFanfare(3);
       phaseBanner.textContent = 'STARLIGHT FINALE';
       audio.setModes({ fever: isFever, finale: true, combo: state.combo });
       showActToast('STARLIGHT FINALE!', 'Tap the Grand Tree Star ON THE BEAT!');
@@ -1942,7 +2002,10 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
     seg.rotation.y = Math.sin(beat.beatFloat * Math.PI * 2 - idx * 0.85) * 0.22 - state.sleighBank * 0.35;
     seg.rotation.x = Math.cos(beat.beatFloat * Math.PI * 1.5 - idx * 0.6) * 0.11;
   });
-  sleigh.hatPivot.rotation.z = Math.sin(beat.beatFloat * Math.PI) * 0.08 - state.sleighBank * 0.25;
+  // Expressive Santa merry beat-groove bounce & triumphant cheer lift on PERFECT / Overdrive!
+  sleigh.santa.position.y = 0.58 + beat.beatPulse * 0.08 + state.santaCheer * 0.14;
+  sleigh.santa.rotation.z = Math.sin(beat.beatFloat * Math.PI) * 0.045;
+  sleigh.hatPivot.rotation.z = Math.sin(beat.beatFloat * Math.PI) * 0.09 - state.sleighBank * 0.25;
 
   // Rudolph's ruby nose & sleigh runners pulse gently on every beat!
   sleigh.rudolph.noseMat.emissiveIntensity = (isFever ? 3.8 : 2.3) + beat.beatPulse * 1.4;
@@ -1955,7 +2018,9 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
 
   if (state.throwAnim > 0) {
     state.throwAnim = Math.max(0, state.throwAnim - dt * 5.2);
-    sleigh.throwArmPivot.rotation.x = -Math.sin(state.throwAnim * Math.PI) * 1.6;
+    sleigh.throwArmPivot.rotation.x = -Math.sin(state.throwAnim * Math.PI) * 1.65;
+  } else if (state.santaCheer > 0.15) {
+    sleigh.throwArmPivot.rotation.x = THREE.MathUtils.lerp(sleigh.throwArmPivot.rotation.x, -0.85, dt * 10);
   } else {
     sleigh.throwArmPivot.rotation.x = THREE.MathUtils.lerp(sleigh.throwArmPivot.rotation.x, 0, dt * 10);
   }
@@ -2158,6 +2223,10 @@ function resetGame(autoStart = false) {
   state.sleighYaw = 0;
   state.sleighBank = 0;
   state.groovePunch = 0;
+  state.auroraPulse = 0;
+  state.actBlend = 0;
+  state.perfectStreak = 0;
+  state.santaCheer = 0;
   state.paletteCounter = 0;
   phaseBanner.textContent = 'PINE VALLEY';
 
@@ -2421,8 +2490,13 @@ function animate(now) {
   if (isNewBeat) state.lastBeatIndex = beat.beatIndex;
 
   sky.uniforms.uTime.value = state.elapsed;
-  const targetAur = state.feverTimer > 0 ? 1.0 : state.act === 3 ? 0.58 : 0.0;
+  const targetActBlend = state.act === 3 ? 2.0 : state.act === 2 ? 1.0 : 0.0;
+  state.actBlend = THREE.MathUtils.lerp(state.actBlend, targetActBlend, dt * 0.9);
+  sky.uniforms.uActBlend.value = state.actBlend;
+  sky.uniforms.uBeatPulse.value = beat.beatPulse * 0.65 + state.auroraPulse * 0.85;
+  const targetAur = state.feverTimer > 0 ? 1.0 : state.act === 3 ? 0.62 : state.auroraPulse * 0.55;
   sky.uniforms.uFever.value = THREE.MathUtils.lerp(sky.uniforms.uFever.value, targetAur, dt * 2.5);
+  warmRimLight.intensity = 0.40 + state.actBlend * 0.08 + state.feverBlend * 0.14;
   sky.group.position.copy(state.sleighPos);
 
   applyKeyboardAim(dt);
