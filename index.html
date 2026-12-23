@@ -2,169 +2,150 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Jingle Drop — 3D Christmas Gift Dash</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div id="app">
-    <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Game"></canvas>
+    <!-- Portrait-First Mobile Stage: Full-Bleed on Phones, Sleek 9:16 Showcase Frame on Desktop -->
+    <main id="stage" class="portrait-stage">
+      <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Game"></canvas>
 
-    <!-- Crafted Angled Frosted-Crystal & Holiday-Gold HUD (Live Immediately, Zero Start Screen Blocker) -->
-    <header id="hud-top" class="hud-layer">
-      <div class="hud-left">
-        <div class="hud-plate score-plate">
-          <div class="plate-inner">
-            <span class="stat-label">SCORE</span>
-            <span id="score-value" class="stat-value">0</span>
+      <!-- Storybook Antique-Brass & Midnight-Velvet Portrait HUD (Live Immediately, Zero Blocker) -->
+      <header id="hud-top" class="hud-layer">
+        <div class="hud-row-top">
+          <div class="hud-left">
+            <div class="hud-plaque score-plaque">
+              <span class="stat-label">SCORE</span>
+              <span id="score-value" class="stat-value">0</span>
+            </div>
+            <div class="hud-plaque gifts-plaque">
+              <span class="stat-icon" aria-hidden="true">🎁</span>
+              <span id="gifts-value" class="stat-value">0</span>
+            </div>
           </div>
-        </div>
-        <div class="hud-plate gifts-plate">
-          <div class="plate-inner">
-            <span class="stat-icon" aria-hidden="true">🎁</span>
-            <span id="gifts-value" class="stat-value">0</span>
-          </div>
-        </div>
-        <div id="combo-badge" class="hud-plate combo-plate hidden">
-          <div class="plate-inner">
-            <span id="combo-value">x2</span>
-            <span class="combo-label">CHAIN</span>
-          </div>
-        </div>
-      </div>
 
-      <div class="hud-center">
-        <div class="hud-plate phase-plate">
-          <div class="plate-inner phase-row">
-            <span id="phase-banner" class="phase-pill">PINE VALLEY</span>
-            <span class="phase-sep">•</span>
-            <span id="timer-text" class="timer-text">50s</span>
+          <div class="hud-right">
+            <button id="cam-btn" class="hud-btn" type="button" aria-label="Switch Camera" title="Switch Camera (C)">
+              <svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 4v-11l4 4Z"/>
+              </svg>
+              <span id="cam-text" class="btn-label">CAM</span>
+            </button>
+            <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
+              <svg id="mute-svg-on" class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.49 4.49 0 0 0 16.5 12ZM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/>
+              </svg>
+              <svg id="mute-svg-off" class="hud-svg hidden" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M16.5 12a4.5 4.5 0 0 0-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"/>
+              </svg>
+              <span id="mute-text" class="btn-label">SFX</span>
+            </button>
           </div>
         </div>
-        <div class="hud-plate timer-plate">
-          <div class="plate-inner timer-inner">
+
+        <div class="hud-row-progress">
+          <div class="progress-card">
+            <div class="phase-meta">
+              <span id="phase-banner" class="phase-pill">PINE VALLEY</span>
+              <span id="timer-text" class="timer-text">50s</span>
+            </div>
             <div class="timer-track">
               <div id="timer-fill" class="timer-fill"></div>
             </div>
           </div>
-        </div>
-        <!-- 5-Crystal Overdrive Charge Gauge -->
-        <div id="fever-shell" class="fever-shell" aria-label="Santa Overdrive Charge">
-          <span class="fever-label">OVERDRIVE</span>
-          <div class="crystal-row">
-            <span class="crystal-seg" data-seg="0"></span>
-            <span class="crystal-seg" data-seg="1"></span>
-            <span class="crystal-seg" data-seg="2"></span>
-            <span class="crystal-seg" data-seg="3"></span>
-            <span class="crystal-seg" data-seg="4"></span>
+
+          <div id="fever-shell" class="fever-shell" aria-label="Santa Overdrive Charge">
+            <span class="fever-label">MAGIC</span>
+            <div class="crystal-row">
+              <span class="crystal-seg" data-seg="0"></span>
+              <span class="crystal-seg" data-seg="1"></span>
+              <span class="crystal-seg" data-seg="2"></span>
+              <span class="crystal-seg" data-seg="3"></span>
+              <span class="crystal-seg" data-seg="4"></span>
+            </div>
+            <div id="fever-timer-track" class="fever-timer-track hidden">
+              <div id="fever-fill" class="fever-fill"></div>
+            </div>
           </div>
-          <div id="fever-timer-track" class="fever-timer-track hidden">
-            <div id="fever-fill" class="fever-fill"></div>
-          </div>
+        </div>
+      </header>
+
+      <!-- Floating Chain Badge (Dedicated Position — NEVER Crowds Top HUD Buttons on 360px/390px Phones!) -->
+      <div id="combo-badge" class="hud-plaque combo-plaque combo-floating hidden">
+        <span id="combo-value">x2</span>
+        <span class="combo-label">CHAIN</span>
+      </div>
+
+      <!-- Santa Overdrive Callout -->
+      <div id="fever-banner" class="fever-banner hidden" aria-live="polite">
+        <span class="fever-sparkle">✦</span>
+        <span>SANTA OVERDRIVE — TRIPLE GIFTS!</span>
+        <span class="fever-sparkle">✦</span>
+      </div>
+
+      <!-- Floating World Popups Layer (Stage-Scoped!) -->
+      <div id="popup-layer" class="popup-layer" aria-hidden="true"></div>
+
+      <!-- Integrated Play-on-Load Thumb Hint (fades automatically after 1st delivery) -->
+      <div id="onboarding-hint" class="onboarding-hint">
+        <div class="hint-badge">
+          <span class="hint-dot"></span>
+          <span id="hint-text">Tap Any Glowing Chimney to Drop a Gift!</span>
         </div>
       </div>
 
-      <div class="hud-right">
-        <button id="cam-btn" class="hud-btn" type="button" aria-label="Switch Camera" title="Switch Camera (C)">
-          <span class="btn-inner">
-            <svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 4v-11l-4 4Z"/>
-            </svg>
-            <span id="cam-text">CAM</span>
-          </span>
-        </button>
-        <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
-          <span class="btn-inner">
-            <svg id="mute-svg-on" class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.49 4.49 0 0 0 16.5 12ZM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/>
-            </svg>
-            <svg id="mute-svg-off" class="hud-svg hidden" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M16.5 12a4.5 4.5 0 0 0-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"/>
-            </svg>
-            <span id="mute-text">SFX</span>
-          </span>
-        </button>
-      </div>
-    </header>
-
-    <!-- Santa Overdrive Callout -->
-    <div id="fever-banner" class="fever-banner hidden" aria-live="polite">
-      <div class="banner-inner">
-        <span class="fever-sparkle">★</span>
-        <span>SANTA OVERDRIVE — TRIPLE HOMING GIFTS!</span>
-        <span class="fever-sparkle">★</span>
-      </div>
-    </div>
-
-    <!-- Floating World Popups Layer -->
-    <div id="popup-layer" class="popup-layer" aria-hidden="true"></div>
-
-    <!-- Integrated Play-on-Load Hint (auto-fades on first delivery, never blocks clicks) -->
-    <div id="onboarding-hint" class="onboarding-hint">
-      <div class="hint-badge">
-        <span class="hint-dot"></span>
-        <span id="hint-text">Aim &amp; Click Any Glowing Chimney to Drop a Gift!</span>
-      </div>
-    </div>
-
-    <!-- Compact Bottom Keycap Legend (Desktop) -->
-    <div class="control-legend" aria-hidden="true">
-      <span class="key-chip">CLICK / TAP</span><span class="key-desc">Drop Gift</span>
-      <span class="key-chip">C</span><span class="key-desc">Camera</span>
-      <span class="key-chip">M</span><span class="key-desc">Sound</span>
-    </div>
-
-    <!-- Act Transition Toast (positioned cleanly near bottom so it never covers the Grand Tree) -->
-    <div id="act-toast" class="act-toast hidden" aria-live="polite">
-      <div class="toast-inner">
+      <!-- Act Transition Toast -->
+      <div id="act-toast" class="act-toast hidden" aria-live="polite">
         <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
         <div id="act-toast-sub" class="act-toast-sub">Light up the Grand Tree &amp; Plaza Chimneys!</div>
       </div>
-    </div>
 
-    <!-- Clear End-of-Run Celebration Overlay -->
-    <section id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-rank">
-      <div class="result-card">
-        <div class="result-ribbon">CHRISTMAS MORNING COMPLETE</div>
-        <div id="result-stars" class="result-stars" aria-label="Star rating">★★★</div>
-        <h1 id="result-rank" class="result-rank">SANTA'S LEGEND</h1>
-        <p id="result-subtitle" class="result-subtitle">Every rooftop glows with holiday cheer!</p>
+      <!-- Storybook End-of-Run Celebration Overlay -->
+      <section id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-rank">
+        <div class="result-card">
+          <div class="result-ribbon">CHRISTMAS MORNING COMPLETE</div>
+          <div id="result-stars" class="result-stars" aria-label="Star rating">★★★</div>
+          <h1 id="result-rank" class="result-rank">SANTA'S LEGEND</h1>
+          <p id="result-subtitle" class="result-subtitle">Every storybook rooftop sparkles with Christmas magic!</p>
 
-        <div class="result-score-box">
-          <span class="result-score-label">FINAL SCORE</span>
-          <span id="result-score" class="result-score">0</span>
-          <span id="new-best-tag" class="new-best-tag hidden">NEW BEST!</span>
+          <div class="result-score-box">
+            <span class="result-score-label">FINAL SCORE</span>
+            <span id="result-score" class="result-score">0</span>
+            <span id="new-best-tag" class="new-best-tag hidden">NEW BEST!</span>
+          </div>
+
+          <div class="result-grid">
+            <div class="result-metric">
+              <span class="metric-value" id="stat-delivered">0</span>
+              <span class="metric-label">Gifts Delivered</span>
+            </div>
+            <div class="result-metric">
+              <span class="metric-value" id="stat-houses">0</span>
+              <span class="metric-label">Houses Lit</span>
+            </div>
+            <div class="result-metric">
+              <span class="metric-value" id="stat-combo">x0</span>
+              <span class="metric-label">Best Chain</span>
+            </div>
+            <div class="result-metric">
+              <span class="metric-value" id="stat-accuracy">0%</span>
+              <span class="metric-label">Accuracy</span>
+            </div>
+          </div>
+
+          <div class="result-best-line">
+            Personal Best: <strong id="result-best">0</strong>
+          </div>
+
+          <button id="replay-btn" class="replay-btn" type="button">
+            <span class="replay-icon">↺</span>
+            <span>Play Again</span>
+          </button>
         </div>
-
-        <div class="result-grid">
-          <div class="result-metric">
-            <span class="metric-value" id="stat-delivered">0</span>
-            <span class="metric-label">Gifts Delivered</span>
-          </div>
-          <div class="result-metric">
-            <span class="metric-value" id="stat-houses">0</span>
-            <span class="metric-label">Houses Lit</span>
-          </div>
-          <div class="result-metric">
-            <span class="metric-value" id="stat-combo">x0</span>
-            <span class="metric-label">Best Chain</span>
-          </div>
-          <div class="result-metric">
-            <span class="metric-value" id="stat-accuracy">0%</span>
-            <span class="metric-label">Accuracy</span>
-          </div>
-        </div>
-
-        <div class="result-best-line">
-          Personal Best: <strong id="result-best">0</strong>
-        </div>
-
-        <button id="replay-btn" class="replay-btn" type="button">
-          <span class="replay-icon">↺</span>
-          <span>Play Again</span>
-        </button>
-      </div>
-    </section>
+      </section>
+    </main>
   </div>
 
   <script type="module" src="js/game.js"></script>
