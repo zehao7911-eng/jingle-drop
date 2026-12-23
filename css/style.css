@@ -451,6 +451,43 @@ body,
   color: #fff3b8;
 }
 
+/* Final 6s Christmas Supernova Rapid-Tap Climax Callout */
+.supernova-banner {
+  position: absolute;
+  top: calc(138px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 13;
+  padding: 7px 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: linear-gradient(135deg, rgba(255, 198, 56, 0.96), rgba(214, 48, 78, 0.96));
+  border: 2px solid #fff8d6;
+  box-shadow: 0 6px 28px rgba(255, 198, 56, 0.72);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #fffef6;
+  pointer-events: none;
+  animation: feverBounce 0.28s ease-in-out infinite alternate;
+}
+
+/* Crisp Icy Edge Flash When Hit by a Gremlin Snowball (Pure Opacity, Zero GPU Readback!) */
+.frost-splat {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(140, 232, 255, 0) 48%, rgba(120, 224, 255, 0.55) 100%);
+  transition: opacity 0.22s ease-out;
+}
+
+.frost-splat.active {
+  opacity: 1;
+  transition: none;
+}
+
 /* Stage-Scoped World Popups */
 .popup-layer {
   position: absolute;
@@ -490,6 +527,12 @@ body,
 .world-popup.bell {
   color: #fff3a6;
   font-size: 22px;
+}
+
+.world-popup.counter {
+  color: #84f6ff;
+  font-size: 22px;
+  text-shadow: 0 3px 14px rgba(10, 32, 64, 0.96), 0 0 14px rgba(102, 236, 255, 0.72);
 }
 
 @keyframes popupRise {
