@@ -200,6 +200,76 @@ function getSharedGeos() {
   return SHARED_GEOS;
 }
 
+// Pure-Three.js Static Geometry Batcher: merges static meshes sharing a material into 1 draw call!
+export function mergeGroupByMaterial(rootGroup) {
+  rootGroup.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
+  const buckets = new Map();
+  const toRemove = [];
+
+  rootGroup.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || obj.userData.noMerge) return;
+    if (Array.isArray(obj.material)) return;
+    let list = buckets.get(obj.material);
+    if (!list) {
+      list = [];
+      buckets.set(obj.material, list);
+    }
+    const localMat = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
+    list.push({ mesh: obj, localMat });
+  });
+
+  buckets.forEach((items, material) => {
+    if (items.length < 2) return;
+    let totalVerts = 0;
+    let anyCast = false;
+    let anyRecv = false;
+    const prepared = [];
+
+    for (const { mesh, localMat } of items) {
+      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      g.applyMatrix4(localMat);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const count = g.attributes.position.count;
+      totalVerts += count;
+      if (mesh.castShadow) anyCast = true;
+      if (mesh.receiveShadow) anyRecv = true;
+      prepared.push({ g, count });
+      toRemove.push(mesh);
+    }
+
+    const posArr = new Float32Array(totalVerts * 3);
+    const normArr = new Float32Array(totalVerts * 3);
+    const uvArr = new Float32Array(totalVerts * 2);
+    let offset = 0;
+
+    for (const { g, count } of prepared) {
+      posArr.set(g.attributes.position.array, offset * 3);
+      normArr.set(g.attributes.normal.array, offset * 3);
+      if (g.attributes.uv) {
+        uvArr.set(g.attributes.uv.array, offset * 2);
+      }
+      offset += count;
+      g.dispose();
+    }
+
+    const mergedGeo = new THREE.BufferGeometry();
+    mergedGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+    mergedGeo.computeBoundingSphere();
+
+    const mergedMesh = new THREE.Mesh(mergedGeo, material);
+    mergedMesh.castShadow = anyCast;
+    mergedMesh.receiveShadow = anyRecv;
+    rootGroup.add(mergedMesh);
+  });
+
+  for (const mesh of toRemove) {
+    if (mesh.parent) mesh.parent.remove(mesh);
+  }
+}
+
 export function createGlowSprite(kind = 'warm', scale = 2.6, opacity = 0.72) {
   const tex = getTexturePack();
   const map =
@@ -427,8 +497,154 @@ export function createAlpineHorizon(centerZ = -135) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Sculpted Branch-Frond Evergreen Fir Tree (ZERO Geometric Cones!)
+// 3. Instanced Sculpted Branch-Frond Evergreen Forest (ALL 270+ Trees = 4 Draw Calls!)
 // ---------------------------------------------------------------------------
+export function createInstancedPineForest(specs) {
+  const m = getMats();
+  const { boughGeo } = getSharedGeos();
+  const group = new THREE.Group();
+
+  const tiers = [
+    { y: 1.9, fronds: 7, scale: 1.55, tilt: 0.92 },
+    { y: 2.9, fronds: 7, scale: 1.32, tilt: 0.85 },
+    { y: 3.85, fronds: 6, scale: 1.08, tilt: 0.78 },
+    { y: 4.7, fronds: 5, scale: 0.84, tilt: 0.68 },
+    { y: 5.4, fronds: 4, scale: 0.56, tilt: 0.52 }
+  ];
+
+  // Count total instances per draw bucket
+  let frondACount = 0;
+  let frondBCount = 0;
+  tiers.forEach((t, ti) => {
+    if (ti % 2 === 0) frondACount += t.fronds;
+    else frondBCount += t.fronds;
+  });
+  frondBCount += 2; // 2 seated crown fronds per tree!
+
+  const nTrees = specs.length;
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 4.8, 7);
+  trunkGeo.translate(0, 2.4, 0);
+
+  const trunkIM = new THREE.InstancedMesh(trunkGeo, m.woodOak, nTrees);
+  const frondAIM = new THREE.InstancedMesh(boughGeo, m.pineFrond, nTrees * frondACount);
+  const frondBIM = new THREE.InstancedMesh(boughGeo, m.pineFrondRich, nTrees * frondBCount);
+  trunkIM.frustumCulled = false;
+  frondAIM.frustumCulled = false;
+  frondBIM.frustumCulled = false;
+
+  // Decorated tree fairy light bulbs (1 shared InstancedMesh with per-instance color!)
+  const decoratedTrees = specs.filter((s) => s.decorated);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const bulbGeo = new THREE.SphereGeometry(0.12, 6, 6);
+  const bulbIM =
+    decoratedTrees.length > 0
+      ? new THREE.InstancedMesh(bulbGeo, bulbMat, decoratedTrees.length * 6)
+      : null;
+  if (bulbIM) bulbIM.frustumCulled = false;
+
+  const dummyTree = new THREE.Object3D();
+  const dummyPart = new THREE.Object3D();
+  const finalMat = new THREE.Matrix4();
+  const bulbCols = [
+    new THREE.Color(0xffe066),
+    new THREE.Color(0xff5263),
+    new THREE.Color(0x45f5a5),
+    new THREE.Color(0x62ceff)
+  ];
+
+  let idxA = 0;
+  let idxB = 0;
+  let idxBulb = 0;
+
+  for (let i = 0; i < nTrees; i++) {
+    const sp = specs[i];
+    dummyTree.position.set(sp.x, sp.y, sp.z);
+    dummyTree.rotation.set(0, (i * 1.7) % (Math.PI * 2), 0);
+    dummyTree.scale.setScalar(sp.scale);
+    dummyTree.updateMatrix();
+    trunkIM.setMatrixAt(i, dummyTree.matrix);
+
+    // 5 tiers of drooping spruce boughs
+    for (let ti = 0; ti < tiers.length; ti++) {
+      const tier = tiers[ti];
+      const isA = ti % 2 === 0;
+      for (let f = 0; f < tier.fronds; f++) {
+        const ang = (f / tier.fronds) * Math.PI * 2 + ti * 0.55;
+        dummyPart.position.set(0, tier.y, 0);
+        dummyPart.rotation.set(0, ang, 0, 'YXZ');
+        dummyPart.rotateX(-tier.tilt);
+        dummyPart.scale.setScalar(tier.scale);
+        dummyPart.updateMatrix();
+        finalMat.multiplyMatrices(dummyTree.matrix, dummyPart.matrix);
+        if (isA) frondAIM.setMatrixAt(idxA++, finalMat);
+        else frondBIM.setMatrixAt(idxB++, finalMat);
+      }
+    }
+
+    // 2 crossed seated crown fronds (zero floating gap!)
+    for (let c = 0; c < 2; c++) {
+      dummyPart.position.set(0, 4.95, 0);
+      dummyPart.rotation.set(0, c * (Math.PI / 2), 0, 'YXZ');
+      dummyPart.rotateX(Math.PI);
+      dummyPart.scale.set(0.54, 0.72, 0.54);
+      dummyPart.updateMatrix();
+      finalMat.multiplyMatrices(dummyTree.matrix, dummyPart.matrix);
+      frondBIM.setMatrixAt(idxB++, finalMat);
+    }
+
+    if (sp.decorated && bulbIM) {
+      for (let b = 0; b < 6; b++) {
+        const a = b * 1.25;
+        const h = 1.9 + b * 0.62;
+        const r = 1.55 - b * 0.2;
+        dummyPart.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+        dummyPart.rotation.set(0, 0, 0);
+        dummyPart.scale.setScalar(1);
+        dummyPart.updateMatrix();
+        finalMat.multiplyMatrices(dummyTree.matrix, dummyPart.matrix);
+        bulbIM.setMatrixAt(idxBulb, finalMat);
+        bulbIM.setColorAt(idxBulb, bulbCols[b % bulbCols.length]);
+        idxBulb++;
+      }
+    }
+  }
+
+  trunkIM.instanceMatrix.needsUpdate = true;
+  frondAIM.instanceMatrix.needsUpdate = true;
+  frondBIM.instanceMatrix.needsUpdate = true;
+  group.add(trunkIM, frondAIM, frondBIM);
+  if (bulbIM) {
+    bulbIM.instanceMatrix.needsUpdate = true;
+    bulbIM.instanceColor.needsUpdate = true;
+    group.add(bulbIM);
+  }
+  return group;
+}
+
+export function createInstancedRoadFences(specs, len = 6.4) {
+  const m = getMats();
+  // Build one prototype fence segment merged into 2 geometries (wood + snow) and instance it!
+  const proto = createRoadFenceSegment(len);
+  mergeGroupByMaterial(proto);
+
+  const group = new THREE.Group();
+  const dummy = new THREE.Object3D();
+  proto.children.forEach((child) => {
+    if (!child.isMesh) return;
+    const im = new THREE.InstancedMesh(child.geometry, child.material, specs.length);
+    for (let i = 0; i < specs.length; i++) {
+      dummy.position.set(specs[i].x, 0, specs[i].z);
+      dummy.rotation.set(0, specs[i].rotY, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    group.add(im);
+  });
+  return group;
+}
+
 export function createPineTree(scale = 1, decorated = false) {
   const m = getMats();
   const { boughGeo } = getSharedGeos();
@@ -1374,6 +1590,12 @@ export function createCottage({
     smokePuffs.push({ mesh: puff, phase: i * 0.25 });
   }
 
+  // Mark animated children so static architecture inside bodyGroup merges down to ~8 draw calls!
+  beaconGroup.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  if (lidPivot) lidPivot.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  if (gremlinHead) gremlinHead.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  mergeGroupByMaterial(bodyGroup);
+
   return {
     id,
     type,
@@ -1746,6 +1968,11 @@ export function createGrandTree(x, z) {
     gift.rotation.y = ang + 0.4;
     group.add(gift);
   }
+
+  // Merge all 80+ static Grand Tree boughs, obelisks, dais & stacked gifts into ~12 draw calls!
+  star.userData.noMerge = true;
+  starRing.userData.noMerge = true;
+  mergeGroupByMaterial(group);
 
   return {
     group,
