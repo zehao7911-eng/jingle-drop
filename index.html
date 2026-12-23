@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Jingle Drop — 3D Christmas Gift Dash</title>
+  <title>Jingle Drop — 3D Christmas Rhythm Gift Dash</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div id="app">
     <!-- Portrait-First Mobile Stage: Full-Bleed on Phones, Sleek 9:16 Showcase Frame on Desktop -->
     <main id="stage" class="portrait-stage">
-      <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Game"></canvas>
+      <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Rhythm Game"></canvas>
 
       <!-- Storybook Antique-Brass & Midnight-Velvet Portrait HUD (Live Immediately, Zero Blocker) -->
       <header id="hud-top" class="hud-layer">
@@ -29,7 +29,7 @@
           <div class="hud-right">
             <button id="cam-btn" class="hud-btn" type="button" aria-label="Switch Camera" title="Switch Camera (C)">
               <svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="currentColor" d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 4v-11l4 4Z"/>
+                <path fill="currentColor" d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 4v-11l-4 4Z"/>
               </svg>
               <span id="cam-text" class="btn-label">CAM</span>
             </button>
@@ -72,7 +72,14 @@
         </div>
       </header>
 
-      <!-- Floating Chain Badge (Dedicated Position — NEVER Crowds Top HUD Buttons on 360px/390px Phones!) -->
+      <!-- Quick Tempo Selector Pill (Visible in READY state for instant replay variety!) -->
+      <button id="tempo-btn" class="tempo-pill" type="button" aria-label="Change Music Tempo">
+        <span class="tempo-note">♪</span>
+        <span id="tempo-text">FESTIVE 124 BPM</span>
+        <span class="tempo-arrow">▸</span>
+      </button>
+
+      <!-- Floating Chain Badge (Dedicated Position — NEVER Crowds Top HUD Buttons!) -->
       <div id="combo-badge" class="hud-plaque combo-plaque combo-floating hidden">
         <span id="combo-value">x2</span>
         <span class="combo-label">CHAIN</span>
@@ -88,27 +95,41 @@
       <!-- Floating World Popups Layer (Stage-Scoped!) -->
       <div id="popup-layer" class="popup-layer" aria-hidden="true"></div>
 
+      <!-- Instant Tap Rhythm Judgment Callout -->
+      <div id="beat-judge" class="beat-judge hidden" aria-live="polite">✦ PERFECT! ×2.0</div>
+
       <!-- Integrated Play-on-Load Thumb Hint (fades automatically after 1st delivery) -->
       <div id="onboarding-hint" class="onboarding-hint">
         <div class="hint-badge">
           <span class="hint-dot"></span>
-          <span id="hint-text">Tap Any Glowing Chimney to Drop a Gift!</span>
+          <span id="hint-text">Tap Any Chimney ON THE BEAT for ×2 PERFECT!</span>
         </div>
+      </div>
+
+      <!-- Sleek Bottom-Center Musical Rhythm Pulse Track (Converging Golden Diamonds!) -->
+      <div id="beat-bar" class="beat-bar" aria-hidden="true">
+        <div class="beat-line"></div>
+        <span id="beat-l2" class="beat-pip"></span>
+        <span id="beat-l1" class="beat-pip primary"></span>
+        <span id="beat-center" class="beat-center-star">✦</span>
+        <span id="beat-r1" class="beat-pip primary"></span>
+        <span id="beat-r2" class="beat-pip"></span>
       </div>
 
       <!-- Act Transition Toast -->
       <div id="act-toast" class="act-toast hidden" aria-live="polite">
         <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
-        <div id="act-toast-sub" class="act-toast-sub">Light up the Grand Tree &amp; Plaza Chimneys!</div>
+        <div id="act-toast-sub" class="act-toast-sub">Tap the Grand Tree Star ON THE BEAT!</div>
       </div>
 
-      <!-- Storybook End-of-Run Celebration Overlay -->
+      <!-- Rhythm-Game End-of-Run Grade & Replayability Card -->
       <section id="result-overlay" class="result-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-rank">
         <div class="result-card">
-          <div class="result-ribbon">CHRISTMAS MORNING COMPLETE</div>
-          <div id="result-stars" class="result-stars" aria-label="Star rating">★★★</div>
-          <h1 id="result-rank" class="result-rank">SANTA'S LEGEND</h1>
-          <p id="result-subtitle" class="result-subtitle">Every storybook rooftop sparkles with Christmas magic!</p>
+          <div id="result-ribbon" class="result-ribbon">FESTIVE 124 BPM • COMPLETE</div>
+          <div id="result-grade" class="result-grade" data-grade="S+">S+</div>
+          <div id="result-badges" class="result-badges hidden"></div>
+          <h1 id="result-rank" class="result-rank">MAESTRO OF CHRISTMAS</h1>
+          <p id="result-subtitle" class="result-subtitle">Flawless rhythm! Every rooftop sang in harmony!</p>
 
           <div class="result-score-box">
             <span class="result-score-label">FINAL SCORE</span>
@@ -118,20 +139,20 @@
 
           <div class="result-grid">
             <div class="result-metric">
-              <span class="metric-value" id="stat-delivered">0</span>
-              <span class="metric-label">Gifts Delivered</span>
+              <span class="metric-value metric-gold" id="stat-perfect">0</span>
+              <span class="metric-label">✦ Perfect</span>
             </div>
             <div class="result-metric">
-              <span class="metric-value" id="stat-houses">0</span>
-              <span class="metric-label">Houses Lit</span>
+              <span class="metric-value metric-mint" id="stat-great">0</span>
+              <span class="metric-label">★ Great</span>
+            </div>
+            <div class="result-metric">
+              <span class="metric-value" id="stat-sync">0%</span>
+              <span class="metric-label">Rhythm Sync</span>
             </div>
             <div class="result-metric">
               <span class="metric-value" id="stat-combo">x0</span>
               <span class="metric-label">Best Chain</span>
-            </div>
-            <div class="result-metric">
-              <span class="metric-value" id="stat-accuracy">0%</span>
-              <span class="metric-label">Accuracy</span>
             </div>
           </div>
 
@@ -139,10 +160,15 @@
             Personal Best: <strong id="result-best">0</strong>
           </div>
 
-          <button id="replay-btn" class="replay-btn" type="button">
-            <span class="replay-icon">↺</span>
-            <span>Play Again</span>
-          </button>
+          <div class="result-actions">
+            <button id="replay-btn" class="replay-btn" type="button">
+              <span class="replay-icon">↺</span>
+              <span>Play Again</span>
+            </button>
+            <button id="next-tempo-btn" class="tempo-next-btn" type="button">
+              <span id="next-tempo-label">Try ENCORE (142 BPM) →</span>
+            </button>
+          </div>
         </div>
       </section>
     </main>
