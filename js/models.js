@@ -1231,6 +1231,20 @@ export function createCottage({
   targetRing.rotation.x = -Math.PI / 2;
   beaconGroup.add(targetRing);
 
+  // 3D Shrinking Rhythm Approach Ring (converges flush onto targetRing on EVERY musical beat!)
+  const beatRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0b2,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const beatRing = new THREE.Mesh(new THREE.RingGeometry(1.16, 1.36, 32), beatRingMat);
+  beatRing.rotation.x = -Math.PI / 2;
+  beatRing.position.y = 0.06;
+  beaconGroup.add(beatRing);
+
   // Subtle translucent warm starlight ribbon (soft golden magic — NEVER harsh cyan neon!)
   const pillarMat = new THREE.MeshBasicMaterial({
     color: isVip ? 0xffdc72 : isGremlin ? 0x6cf0b0 : 0xffd184,
@@ -1315,6 +1329,8 @@ export function createCottage({
     chimneyWorldPos: new THREE.Vector3(),
     beaconGroup,
     ringMat,
+    beatRing,
+    beatRingMat,
     pillarMat,
     floatingIcon,
     windowMat,
@@ -1598,14 +1614,25 @@ export function createFloatingBell(id, x, y, z) {
     new THREE.MeshBasicMaterial({ color: 0xffe888, transparent: true, opacity: 0.85 })
   );
   aura.position.y = -0.18;
+  const beatRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfff5c0,
+    transparent: true,
+    opacity: 0.82,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const beatRing = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.065, 6, 28), beatRingMat);
+  beatRing.position.y = -0.18;
   const glow = createGlowSprite('warm', 4.2, 0.50);
   glow.position.y = -0.18;
-  group.add(bell, clapper, aura, glow);
+  group.add(bell, clapper, aura, beatRing, glow);
 
   return {
     id,
     group,
     aura,
+    beatRing,
+    beatRingMat,
     basePos: new THREE.Vector3(x, y, z),
     hit: false,
     phase: Math.random() * Math.PI * 2,
@@ -1750,7 +1777,16 @@ export function createGrandTree(x, z) {
     new THREE.MeshBasicMaterial({ color: 0xffe885, transparent: true, opacity: 0.88 })
   );
   starRing.position.y = starY;
-  group.add(star, starGlow, starRing);
+  const starBeatMat = new THREE.MeshBasicMaterial({
+    color: 0xfff6c4,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const starBeatRing = new THREE.Mesh(new THREE.TorusGeometry(3.25, 0.11, 8, 32), starBeatMat);
+  starBeatRing.position.y = starY;
+  group.add(star, starGlow, starRing, starBeatRing);
 
   const treeLight = new THREE.PointLight(0xffc45a, 4.2, 58);
   treeLight.position.set(0, starY, 0);
@@ -1769,6 +1805,7 @@ export function createGrandTree(x, z) {
 
   star.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
   starRing.userData.noMerge = true;
+  starBeatRing.userData.noMerge = true;
   mergeGroupByMaterial(group);
 
   return {
@@ -1777,6 +1814,8 @@ export function createGrandTree(x, z) {
     litTierCount: 0,
     star,
     starRing,
+    starBeatRing,
+    starBeatMat,
     starGlow,
     treeLight,
     starWorldPos: new THREE.Vector3(x, starY, z),
