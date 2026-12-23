@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Self-Contained Cinematic Post-Processing Pipeline:
-// - Full-resolution MSAA Scene RenderTarget
-// - Dual-Scale Separable Gaussian Bloom (warm lanterns, aurora, Rudolph's nose, stars, fireworks!)
-// - ACES Filmic Tone Mapping + Subtle Twilight Vignette + Dynamic Overdrive Speed-Lines & Rim Glow!
-// Zero external addon imports — guaranteed 60fps across desktop & mobile WebGL!
+// Painterly Feature-Film Post-Processing Pipeline (Tiny Glade / Klaus / Ori Craft Bar):
+// - 2x MSAA Linear HDR Scene RenderTarget
+// - Restrained Dual-Scale Separable Gaussian Bloom (creamy candlelight halos, ZERO harsh whiteout!)
+// - Filmic ACES Tone Mapping + Subtle Warm-Highlight / Velvety-Twilight-Shadow Color Grading
+// - Gentle Tabletop Diorama Vignette + Dynamic Overdrive Speed-Lines
 
 const FULLSCREEN_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -22,9 +22,11 @@ const BRIGHT_PASS_FRAG = /* glsl */ `
   void main() {
     vec3 col = texture2D(tDiffuse, vUv).rgb;
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float soft = smoothstep(uThreshold - 0.14, uThreshold + 0.22, lum);
-    // Boost warm golden & bright cyan emissives cleanly
-    gl_FragColor = vec4(col * soft, 1.0);
+    float soft = smoothstep(uThreshold - 0.16, uThreshold + 0.34, lum);
+    // Keep highlights saturated and soft so lanterns never blow out to stark white
+    vec3 bloomCol = col * soft;
+    bloomCol = min(bloomCol, vec3(2.8));
+    gl_FragColor = vec4(bloomCol, 1.0);
   }
 `;
 
@@ -70,30 +72,43 @@ const COMPOSITE_FRAG = /* glsl */ `
     vec3 bloom1 = texture2D(tBloomHalf, vUv).rgb;
     vec3 bloom2 = texture2D(tBloomQuarter, vUv).rgb;
 
-    vec3 col = sceneCol + (bloom1 * 0.65 + bloom2 * 0.92) * uBloomStrength;
+    vec3 col = sceneCol + (bloom1 * 0.58 + bloom2 * 0.85) * uBloomStrength;
 
-    // Subtle cinematic radial speed lines + warm golden edge glow during Santa Overdrive (Fever)!
+    // Gentle festive Overdrive golden edge shimmer & radial air streams
     vec2 centered = vUv - 0.5;
     float dist = length(centered);
     if (uFever > 0.01) {
       float ang = atan(centered.y, centered.x);
-      float rays = pow(abs(sin(ang * 22.0 + uTime * 9.0) * sin(ang * 37.0 - uTime * 13.0)), 6.0);
-      float edgeMask = smoothstep(0.28, 0.68, dist);
-      col += vec3(0.95, 0.97, 1.0) * rays * edgeMask * uFever * 0.42;
-      col += vec3(1.0, 0.72, 0.28) * smoothstep(0.42, 0.78, dist) * uFever * 0.24;
+      float rays = pow(abs(sin(ang * 20.0 + uTime * 8.5) * sin(ang * 33.0 - uTime * 12.0)), 6.0);
+      float edgeMask = smoothstep(0.30, 0.68, dist);
+      col += vec3(1.0, 0.94, 0.80) * rays * edgeMask * uFever * 0.32;
+      col += vec3(1.0, 0.72, 0.30) * smoothstep(0.44, 0.78, dist) * uFever * 0.22;
     }
 
-    // Brief joyous golden flash on VIP / Bell / Finale hits
-    col += vec3(1.0, 0.88, 0.62) * uFlash * 0.16;
+    // Subtle joyous warm hearth flash on VIP / Bell / Grand Tree moments
+    col += vec3(1.0, 0.86, 0.60) * uFlash * 0.11;
 
-    // Subtle cinematic edge vignette (keeps center bright and luminous)
-    float vig = 1.0 - smoothstep(0.46, 0.92, dist) * 0.26;
+    // Soft velvety diorama edge framing
+    float vig = 1.0 - smoothstep(0.48, 0.94, dist) * 0.24;
     col *= vig;
 
-    // ACES Filmic Tone Mapping & sRGB gamma encoding
+    // Filmic ACES Tone Mapping
     col = acesFilm(col * uExposure);
-    col = pow(col, vec3(1.0 / 2.2));
 
+    // Subtle Storybook Split-Toning (velvety cool-indigo shadow depth, creamy warm-honey highlights)
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    vec3 shadowTint = vec3(0.95, 0.97, 1.05);
+    vec3 highlightTint = vec3(1.03, 1.00, 0.95);
+    col *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.78, luma));
+
+    // Gentle natural painterly vibrance lift
+    float maxC = max(col.r, max(col.g, col.b));
+    float minC = min(col.r, min(col.g, col.b));
+    float sat = maxC - minC;
+    col = mix(vec3(luma), col, 1.08 - sat * 0.14);
+
+    // sRGB gamma encode
+    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -114,7 +129,6 @@ export class CinematicPostFX {
       type: THREE.HalfFloatType
     };
 
-    // 2x MSAA on desktop (0 on mobile) -> dramatically faster fill-rate while staying razor clean!
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, {
       ...rtOpts,
       samples: isWebGL2 && !isMobile ? 2 : 0
@@ -129,7 +143,7 @@ export class CinematicPostFX {
       fragmentShader: BRIGHT_PASS_FRAG,
       uniforms: {
         tDiffuse: { value: null },
-        uThreshold: { value: 1.18 }
+        uThreshold: { value: 1.32 }
       },
       depthTest: false,
       depthWrite: false
@@ -154,8 +168,8 @@ export class CinematicPostFX {
         tScene: { value: null },
         tBloomHalf: { value: null },
         tBloomQuarter: { value: null },
-        uBloomStrength: { value: 0.78 },
-        uExposure: { value: 1.12 },
+        uBloomStrength: { value: 0.36 },
+        uExposure: { value: 1.04 },
         uTime: { value: 0 },
         uFever: { value: 0 },
         uFlash: { value: 0 }
@@ -166,16 +180,11 @@ export class CinematicPostFX {
 
     this.quadMesh = new THREE.Mesh(this.quadGeo, this.compositeMat);
     this.quadScene.add(this.quadMesh);
-
-    this.width = 1;
-    this.height = 1;
   }
 
   setSize(width, height, dpr = 1) {
     const pw = Math.max(2, Math.floor(width * dpr));
     const ph = Math.max(2, Math.floor(height * dpr));
-    this.width = pw;
-    this.height = ph;
 
     this.sceneRT.setSize(pw, ph);
     const hw = Math.max(2, Math.floor(pw / 2));
@@ -198,18 +207,15 @@ export class CinematicPostFX {
   render(scene, camera, { time = 0, fever = 0, flash = 0 } = {}) {
     const r = this.renderer;
 
-    // 1. Render main 3D HDR scene to MSAA target and capture true 3D draw stats
     r.setRenderTarget(this.sceneRT);
     r.clear();
     r.render(scene, camera);
     const sceneCalls = r.info.render.calls;
     const sceneTris = r.info.render.triangles;
 
-    // 2. Bright-pass extract into half-res
     this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
     this._runPass(this.brightMat, this.halfA);
 
-    // 3. Half-res separable blur (H + V)
     this.blurMat.uniforms.uResolution.value.set(this.halfA.width, this.halfA.height);
     this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
     this.blurMat.uniforms.uDirection.value.set(1.4, 0);
@@ -219,7 +225,6 @@ export class CinematicPostFX {
     this.blurMat.uniforms.uDirection.value.set(0, 1.4);
     this._runPass(this.blurMat, this.halfA);
 
-    // 4. Quarter-res wide glow pass (H + V)
     this.blurMat.uniforms.uResolution.value.set(this.quarterA.width, this.quarterA.height);
     this.blurMat.uniforms.tDiffuse.value = this.halfA.texture;
     this.blurMat.uniforms.uDirection.value.set(2.2, 0);
@@ -229,12 +234,11 @@ export class CinematicPostFX {
     this.blurMat.uniforms.uDirection.value.set(0, 2.2);
     this._runPass(this.blurMat, this.quarterA);
 
-    // 5. Final filmic composite onto screen (crisp photographic bloom, zero washout!)
     this.compositeMat.uniforms.tScene.value = this.sceneRT.texture;
     this.compositeMat.uniforms.tBloomHalf.value = this.halfA.texture;
     this.compositeMat.uniforms.tBloomQuarter.value = this.quarterA.texture;
-    this.compositeMat.uniforms.uBloomStrength.value = 0.5 + fever * 0.22 + flash * 0.14;
-    this.compositeMat.uniforms.uExposure.value = 1.06;
+    this.compositeMat.uniforms.uBloomStrength.value = 0.36 + fever * 0.18 + flash * 0.12;
+    this.compositeMat.uniforms.uExposure.value = 1.05;
     this.compositeMat.uniforms.uTime.value = time;
     this.compositeMat.uniforms.uFever.value = fever;
     this.compositeMat.uniforms.uFlash.value = flash;
