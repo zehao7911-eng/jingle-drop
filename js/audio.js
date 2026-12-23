@@ -563,9 +563,10 @@ export class FestiveAudio {
     const note = COMBO_SCALE[Math.min(Math.max(combo - 1, 0), COMBO_SCALE.length - 1)];
 
     if (timingGrade === 'PERFECT') {
-      this._playBellNote(note, t, 0.34, 0.28, this.sfxGain);
-      this._playBellNote(note * 1.25, t + 0.035, 0.34, 0.22, this.sfxGain);
-      this._playBellNote(note * 1.5, t + 0.07, 0.42, 0.22, this.sfxGain);
+      this._playBellNote(note, t, 0.36, 0.28, this.sfxGain);
+      this._playBellNote(note * 1.25, t + 0.032, 0.36, 0.22, this.sfxGain);
+      this._playBellNote(note * 1.5, t + 0.064, 0.44, 0.22, this.sfxGain);
+      this._playBellNote(note * 2.0, t + 0.095, 0.48, 0.15, this.sfxGain);
     } else {
       this._playBellNote(note, t, 0.26, 0.24, this.sfxGain);
       if (timingGrade === 'GREAT') {
@@ -576,6 +577,18 @@ export class FestiveAudio {
     if (isVip) {
       this._playBellNote(note * 2.0, t + 0.09, 0.46, 0.24, this.sfxGain);
     }
+  }
+
+  playActFanfare(actNumber = 2) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const notes = actNumber >= 3
+      ? [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.C6, NOTE_FREQ.E6]
+      : [NOTE_FREQ.G4, NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6];
+    notes.forEach((f, i) => {
+      this._playBellNote(f, t + i * 0.055, 0.52, 0.20, this.sfxGain);
+    });
+    this._playSleighShaker(t + 0.04, 0.16);
   }
 
   playBellShockwave() {
@@ -598,9 +611,10 @@ export class FestiveAudio {
   playFeverStart() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
-    [NOTE_FREQ.C5, NOTE_FREQ.D5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6].forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.048, 0.42, 0.26, this.sfxGain);
+    [NOTE_FREQ.C5, NOTE_FREQ.D5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6, NOTE_FREQ.E6].forEach((f, i) => {
+      this._playBellNote(f, t + i * 0.042, 0.48, 0.24, this.sfxGain);
     });
+    this._playSleighShaker(t + 0.05, 0.18);
   }
 
   playBounce() {
