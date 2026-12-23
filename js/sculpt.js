@@ -372,28 +372,28 @@ export function createSculptedPineArchetype(variant = 0) {
   trunkGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
   foliageGeos.push(trunkGeo);
 
-  // Distinct sculptural silhouettes per archetype: Tall Noble Spruce / Plump Cozy Fir / Sweeping Alpine Pine
+  // Distinct sculptural silhouettes per archetype (lowest tier nestled lushly into the snow!)
   const configs = [
     [
-      { y: 1.15, r: 2.15, h: 1.75, lobes: 8, droop: 0.48 },
-      { y: 2.35, r: 1.78, h: 1.62, lobes: 7, droop: 0.42 },
-      { y: 3.5, r: 1.42, h: 1.48, lobes: 7, droop: 0.35 },
-      { y: 4.55, r: 1.04, h: 1.32, lobes: 6, droop: 0.28 },
-      { y: 5.45, r: 0.64, h: 1.18, lobes: 5, droop: 0.18 }
+      { y: 0.72, r: 2.24, h: 1.85, lobes: 8, droop: 0.48 },
+      { y: 2.05, r: 1.82, h: 1.65, lobes: 7, droop: 0.42 },
+      { y: 3.30, r: 1.44, h: 1.50, lobes: 7, droop: 0.35 },
+      { y: 4.42, r: 1.04, h: 1.32, lobes: 6, droop: 0.28 },
+      { y: 5.38, r: 0.64, h: 1.18, lobes: 5, droop: 0.18 }
     ],
     [
-      { y: 0.95, r: 2.45, h: 1.7, lobes: 9, droop: 0.52 },
-      { y: 2.05, r: 1.98, h: 1.55, lobes: 8, droop: 0.44 },
-      { y: 3.1, r: 1.52, h: 1.42, lobes: 7, droop: 0.35 },
-      { y: 4.05, r: 1.02, h: 1.28, lobes: 6, droop: 0.24 },
-      { y: 4.85, r: 0.56, h: 1.05, lobes: 5, droop: 0.15 }
+      { y: 0.58, r: 2.52, h: 1.78, lobes: 9, droop: 0.52 },
+      { y: 1.80, r: 2.02, h: 1.58, lobes: 8, droop: 0.44 },
+      { y: 2.96, r: 1.54, h: 1.44, lobes: 7, droop: 0.35 },
+      { y: 3.98, r: 1.04, h: 1.28, lobes: 6, droop: 0.24 },
+      { y: 4.82, r: 0.56, h: 1.05, lobes: 5, droop: 0.15 }
     ],
     [
-      { y: 1.4, r: 2.0, h: 1.8, lobes: 7, droop: 0.45 },
-      { y: 2.65, r: 1.68, h: 1.68, lobes: 7, droop: 0.40 },
-      { y: 3.85, r: 1.32, h: 1.55, lobes: 6, droop: 0.32 },
-      { y: 4.95, r: 0.96, h: 1.42, lobes: 6, droop: 0.25 },
-      { y: 5.95, r: 0.58, h: 1.25, lobes: 5, droop: 0.16 }
+      { y: 0.85, r: 2.10, h: 1.88, lobes: 7, droop: 0.45 },
+      { y: 2.25, r: 1.72, h: 1.70, lobes: 7, droop: 0.40 },
+      { y: 3.60, r: 1.35, h: 1.55, lobes: 6, droop: 0.32 },
+      { y: 4.82, r: 0.96, h: 1.42, lobes: 6, droop: 0.25 },
+      { y: 5.88, r: 0.58, h: 1.25, lobes: 5, droop: 0.16 }
     ]
   ][variant % 3];
 
