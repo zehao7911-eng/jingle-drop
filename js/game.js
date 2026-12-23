@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { FestiveAudio } from './audio.js';
+import { FestiveAudio, TEMPO_MODES } from './audio.js';
 import { getTexturePack, createTwilightEnvMap } from './textures.js';
 import { CinematicPostFX } from './postfx.js';
 import { PlanarReflector } from './reflector.js';
@@ -23,20 +23,20 @@ import {
 } from './models.js';
 
 // ---------------------------------------------------------------------------
-// Constants & Mobile Portrait-First Tuning
+// Constants & Mobile Portrait-First Rhythm Tuning
 // ---------------------------------------------------------------------------
 const RUN_DURATION = 50.0;
 const ACT2_TIME = 16.0;
 const ACT3_TIME = 37.0;
 const GRAVITY = 34.0;
-const THROW_COOLDOWN = 0.18;
+const THROW_COOLDOWN = 0.17;
 const FEVER_THRESHOLD = 5;
 const FEVER_DURATION = 7.0;
 const PLAZA_CENTER = new THREE.Vector3(0, 0, -256);
 const ORBIT_RADIUS = 25.5;
-const BEST_SCORE_KEY = 'jingle_drop_best_score_v4';
+const BEST_SCORE_PREFIX = 'jingle_drop_best_v5_';
+const BEST_GRADE_PREFIX = 'jingle_drop_grade_v5_';
 
-// Winding S-Curve Alpine Valley Centerline (tuned cleanly for 9:16 mobile portrait framing!)
 function getValleyX(z) {
   if (z >= -8 || z <= -222) return 0;
   const u = THREE.MathUtils.clamp((-8 - z) / (222 - 8), 0, 1);
@@ -49,7 +49,6 @@ function getValleySlope(z) {
   return (getValleyX(z - dz) - getValleyX(z + dz)) / (2 * dz);
 }
 
-// Single Exact Terrain Height Function shared by ground mesh, ALL 240+ trees & ALL boulders (ZERO floating assets!)
 function getTerrainHeight(x, z) {
   const centerX = getValleyX(z);
   const distFromRoad = Math.abs(x - centerX);
@@ -69,7 +68,7 @@ function getTerrainHeight(x, z) {
 }
 
 // ---------------------------------------------------------------------------
-// DOM References (Scoped to #stage for 1:1 Mobile Fullscreen & Desktop 9:16 Portrait Accuracy!)
+// DOM References (Scoped cleanly to #stage)
 // ---------------------------------------------------------------------------
 const stageEl = document.getElementById('stage');
 const canvas = document.getElementById('game-canvas');
@@ -92,6 +91,15 @@ const muteBtn = document.getElementById('mute-btn');
 const muteSvgOn = document.getElementById('mute-svg-on');
 const muteSvgOff = document.getElementById('mute-svg-off');
 const muteText = document.getElementById('mute-text');
+const tempoBtn = document.getElementById('tempo-btn');
+const tempoText = document.getElementById('tempo-text');
+const beatBar = document.getElementById('beat-bar');
+const beatCenter = document.getElementById('beat-center');
+const beatL1 = document.getElementById('beat-l1');
+const beatL2 = document.getElementById('beat-l2');
+const beatR1 = document.getElementById('beat-r1');
+const beatR2 = document.getElementById('beat-r2');
+const beatJudge = document.getElementById('beat-judge');
 const popupLayer = document.getElementById('popup-layer');
 const onboardingHint = document.getElementById('onboarding-hint');
 const actToast = document.getElementById('act-toast');
@@ -99,19 +107,22 @@ const actToastTitle = document.getElementById('act-toast-title');
 const actToastSub = document.getElementById('act-toast-sub');
 
 const resultOverlay = document.getElementById('result-overlay');
-const resultStars = document.getElementById('result-stars');
+const resultRibbon = document.getElementById('result-ribbon');
+const resultGrade = document.getElementById('result-grade');
+const resultBadges = document.getElementById('result-badges');
 const resultRank = document.getElementById('result-rank');
 const resultSubtitle = document.getElementById('result-subtitle');
 const resultScore = document.getElementById('result-score');
 const newBestTag = document.getElementById('new-best-tag');
-const statDelivered = document.getElementById('stat-delivered');
-const statHouses = document.getElementById('stat-houses');
+const statPerfect = document.getElementById('stat-perfect');
+const statGreat = document.getElementById('stat-great');
+const statSync = document.getElementById('stat-sync');
 const statCombo = document.getElementById('stat-combo');
-const statAccuracy = document.getElementById('stat-accuracy');
 const resultBest = document.getElementById('result-best');
 const replayBtn = document.getElementById('replay-btn');
+const nextTempoBtn = document.getElementById('next-tempo-btn');
+const nextTempoLabel = document.getElementById('next-tempo-label');
 
-// Stage dimensions helper (always reflects exact portrait viewport box!)
 function getStageRect() {
   const rect = stageEl.getBoundingClientRect();
   return {
@@ -148,15 +159,8 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x121d38, 0.0052);
 scene.environment = createTwilightEnvMap(renderer);
 
-const camera = new THREE.PerspectiveCamera(
-  60,
-  initRect.width / initRect.height,
-  0.5,
-  680
-);
+const camera = new THREE.PerspectiveCamera(61, initRect.width / initRect.height, 0.5, 680);
 
-// 3-Point Storybook Miniature-Diorama Nordic Twilight Lighting!
-// Cool moonlit twilight key + soft violet-indigo hemisphere + warm golden village rim light!
 const hemiLight = new THREE.HemisphereLight(0x7c9ed6, 0x262540, 0.82);
 scene.add(hemiLight);
 
@@ -175,12 +179,10 @@ moonDirLight.shadow.bias = -0.0005;
 scene.add(moonDirLight);
 scene.add(moonDirLight.target);
 
-// Subtle warm hearth-horizon rim directional light (carves sculptural warm edges on Santa & snowdrifts!)
 const warmRimLight = new THREE.DirectionalLight(0xffbc78, 0.34);
 warmRimLight.position.set(-28, 22, -45);
 scene.add(warmRimLight);
 
-// Pooled Physical Warm Amber PointLights (3 real warm lights dynamically tracking nearest lamps & lit cottages!)
 const WARM_POOL_SIZE = 3;
 const warmLightPool = [];
 for (let i = 0; i < WARM_POOL_SIZE; i++) {
@@ -193,7 +195,6 @@ const staticLightAnchors = [];
 const impactLight = new THREE.PointLight(0xffbd4a, 0, 32);
 scene.add(impactLight);
 
-// Sky Dome + Smooth 2-Layer Painterly Alpine Mountain Panorama
 const sky = createSkyDome();
 scene.add(sky.group);
 scene.add(createAlpineHorizon(-135));
@@ -207,7 +208,6 @@ const texPack = getTexturePack();
 function buildTerrain() {
   const terrainGroup = new THREE.Group();
 
-  // 1. Rolling Painterly Snow Valley (uses exact shared getTerrainHeight!)
   const groundGeo = new THREE.PlaneGeometry(290, 460, 46, 68);
   const pos = groundGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -233,7 +233,6 @@ function buildTerrain() {
   ground.receiveShadow = true;
   terrainGroup.add(ground);
 
-  // 2. Handcrafted Storybook Cobblestone Lane Ribbon (ZERO racing stripes!)
   const roadSegs = 128;
   const roadHalfW = 4.45;
   const roadVerts = [];
@@ -271,7 +270,6 @@ function buildTerrain() {
   terrainGroup.add(roadMesh);
   reflector.registerMesh(roadMesh);
 
-  // 3. Moonlit Mirror-Reflective Frozen Village Ponds & Grand Square Skating Rink!
   const pondIceMat = reflector.createReflectiveIceMaterial({
     map: texPack.ice.map,
     normalMap: texPack.ice.normalMap,
@@ -316,7 +314,6 @@ function buildTerrain() {
   const boulderSpecs = [];
   const fenceSpecs = [];
 
-  // 4. Overhead Storybook Stone-Pier Garland Archways!
   const archZs = [-18, -70, -120, -172, -220];
   archZs.forEach((az) => {
     const cx = getValleyX(az);
@@ -328,7 +325,6 @@ function buildTerrain() {
     staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.2, az), intensity: 6.5 });
   });
 
-  // 5. Lush Volumetric Alpine Pine Forest, Sculpted Boulders, Victorian Lampposts & Railings!
   for (let z = 12; z >= -226; z -= 11) {
     const cx = getValleyX(z);
     const yaw = Math.atan(getValleySlope(z));
@@ -353,7 +349,6 @@ function buildTerrain() {
       });
     }
 
-    // Volumetric 3D Sculpted Pines planted cleanly into the exact terrain elevation (ZERO floating!)
     [-1, 1].forEach((side) => {
       for (let k = 0; k < 4; k++) {
         const px = cx + side * (13.8 + k * 7.2 + ((Math.abs(z * 13 + k * 7) % 10) * 0.52));
@@ -361,10 +356,9 @@ function buildTerrain() {
         const pScale = 0.96 + ((Math.abs(z * 7 + k * 19) % 10) * 0.13);
         const decorated = k === 0 && (Math.abs(z) % 22 < 11);
         const ty = getTerrainHeight(px, pz);
-        pineSpecs.push({ x: px, y: ty - 0.15, z: pz, scale: pScale, decorated });
+        pineSpecs.push({ x: px, y: ty - 0.18, z: pz, scale: pScale, decorated });
       }
 
-      // Sculpted Snow-Capped Granite Outcrops anchoring the valley slopes!
       if (Math.abs(z) % 22 < 11) {
         const bx = cx + side * (12.6 + ((Math.abs(z * 17) % 12) * 0.9));
         const bz = z - 3.2;
@@ -382,7 +376,6 @@ function buildTerrain() {
     });
   }
 
-  // Cozy Storybook Christmas Market Stalls in Frostbridge Market (Act 2)
   const stallSpecs = [
     { z: -99, side: 1 },
     { z: -130, side: -1 },
@@ -398,7 +391,6 @@ function buildTerrain() {
     staticLightAnchors.push({ pos: new THREE.Vector3(cx + st.side * 7.1, 2.7, st.z), intensity: 5.2 });
   });
 
-  // Lush Triple Pine Amphitheater & Granite Rocks encircling Starlight Square!
   for (let ring = 0; ring < 3; ring++) {
     const count = ring === 0 ? 22 : ring === 1 ? 30 : 34;
     for (let i = 0; i < count; i++) {
@@ -410,7 +402,7 @@ function buildTerrain() {
       const ty = getTerrainHeight(px, pz);
       pineSpecs.push({
         x: px,
-        y: ty - 0.15,
+        y: ty - 0.18,
         z: pz,
         scale: (ring === 0 ? 1.25 : ring === 1 ? 1.75 : 2.15) + (i % 3) * 0.22,
         decorated: ring === 0 && i % 3 === 0
@@ -429,7 +421,6 @@ function buildTerrain() {
     }
   }
 
-  // Cheerful Sculpted Roadside Snowmen
   const snowmanSpots = [
     [-5.8, -14, 0.55],
     [5.8, -42, -0.6],
@@ -465,9 +456,6 @@ function buildTerrain() {
 }
 buildTerrain();
 
-// ---------------------------------------------------------------------------
-// Gentle Storybook Winter Snowfall System
-// ---------------------------------------------------------------------------
 function createSnowLayer(count, size, speedBase, spread, spriteMap, opacity) {
   const positions = new Float32Array(count * 3);
   const speeds = new Float32Array(count);
@@ -498,9 +486,6 @@ function createSnowLayer(count, size, speedBase, spread, spriteMap, opacity) {
 const snowMid = createSnowLayer(440, 0.56, 2.3, 86, texPack.snowSprite, 0.78);
 const snowBokeh = createSnowLayer(65, 2.0, 3.3, 46, texPack.bokehSnowSprite, 0.34);
 
-// ---------------------------------------------------------------------------
-// Collector-Grade Sleigh Rig & Luminous Aim Visualizer
-// ---------------------------------------------------------------------------
 const sleigh = createSleighRig();
 scene.add(sleigh.root);
 
@@ -508,7 +493,7 @@ const aimViz = createAimVisualizer(20);
 scene.add(aimViz.group);
 
 // ---------------------------------------------------------------------------
-// Dynamic World Entities & State
+// Dynamic World Entities & Rhythm Gameplay State
 // ---------------------------------------------------------------------------
 let worldGroup = new THREE.Group();
 scene.add(worldGroup);
@@ -522,6 +507,7 @@ let shockwaves = [];
 
 const state = {
   mode: 'READY', // 'READY' | 'PLAYING' | 'FINISHED'
+  tempoKey: 'festive', // 'cozy' | 'festive' | 'encore'
   elapsed: 0,
   runTime: 0,
   act: 1,
@@ -529,6 +515,10 @@ const state = {
   giftsDelivered: 0,
   giftsThrown: 0,
   housesLit: 0,
+  perfectHits: 0,
+  greatHits: 0,
+  goodHits: 0,
+  missedThrows: 0,
   combo: 0,
   bestCombo: 0,
   feverCharge: 0,
@@ -536,9 +526,11 @@ const state = {
   feverBlend: 0,
   flashIntensity: 0,
   shakeIntensity: 0,
-  camMode: 'action', // 'action' | 'wide'
+  camMode: 'action',
   throwCooldown: 0,
   throwAnim: 0,
+  lastBeatIndex: -1,
+  beatHitFlash: 0,
   sleighPos: new THREE.Vector3(0, 10.8, 6.5),
   sleighYaw: 0,
   sleighBank: 0,
@@ -550,9 +542,7 @@ const state = {
   lockedTarget: null,
   hintHidden: false,
   paletteCounter: 0,
-  fireworkTimer: 0,
-  trailTimer: 0,
-  bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0)
+  trailTimer: 0
 };
 
 const tmpV1 = new THREE.Vector3();
@@ -561,8 +551,16 @@ const tmpProj = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -4.5);
 
+function getBestScore(tempoKey) {
+  return Number(localStorage.getItem(BEST_SCORE_PREFIX + tempoKey) || 0);
+}
+
+function setBestScore(tempoKey, score) {
+  localStorage.setItem(BEST_SCORE_PREFIX + tempoKey, String(score));
+}
+
 // ---------------------------------------------------------------------------
-// Choreographed 3-Act Portrait-Framed Storybook Alpine Village
+// Choreographed 3-Act Rhythm Alpine Village
 // ---------------------------------------------------------------------------
 function buildVillage() {
   scene.remove(worldGroup);
@@ -575,7 +573,6 @@ function buildVillage() {
   particles = [];
   shockwaves = [];
 
-  // Tuned tightly for tall 9:16 portrait screen so BOTH sides frame lushly and stay thumb-tappable!
   const curveLayout = [
     // Act 1: Pine Valley
     { type: 'standard', side: 1, offset: 7.7, z: -22 },
@@ -616,7 +613,6 @@ function buildVillage() {
     cottages.push(cottage);
   });
 
-  // Act 3: 4 Grand Plaza VIP Clocktower Manors ringing Starlight Square!
   const plazaChalets = [
     { x: -17.8, z: PLAZA_CENTER.z + 14.2, rotY: 0.68 },
     { x: 17.8, z: PLAZA_CENTER.z + 14.2, rotY: -0.68 },
@@ -639,11 +635,12 @@ function buildVillage() {
     cottages.push(cottage);
   });
 
-  // Floating Hot-Air Jingle Bell Balloons
   const bellSpecs = [
-    [getValleyX(-72), 11.2, -72],
-    [getValleyX(-146), 11.4, -146],
-    [getValleyX(-192), 11.4, -192],
+    [getValleyX(-44), 11.1, -44],
+    [getValleyX(-76), 11.2, -76],
+    [getValleyX(-124), 11.4, -124],
+    [getValleyX(-166), 11.4, -166],
+    [getValleyX(-200), 11.4, -200],
     [14.2, 13.6, PLAZA_CENTER.z],
     [-14.2, 13.6, PLAZA_CENTER.z]
   ];
@@ -657,7 +654,7 @@ function buildVillage() {
   worldGroup.add(grandTree.group);
 }
 
-function updateWarmLightPool() {
+function updateWarmLightPool(beatPulse) {
   const sx = state.sleighPos.x;
   const sz = state.sleighPos.z - 10;
   const candidates = [];
@@ -682,11 +679,12 @@ function updateWarmLightPool() {
   }
 
   candidates.sort((a, b) => a.d2 - b.d2);
+  const beatBoost = 1.0 + beatPulse * 0.22;
   for (let i = 0; i < WARM_POOL_SIZE; i++) {
     const pl = warmLightPool[i];
     if (i < candidates.length) {
       pl.position.copy(candidates[i].pos);
-      pl.intensity = candidates[i].intensity;
+      pl.intensity = candidates[i].intensity * beatBoost;
     } else {
       pl.intensity = 0;
     }
@@ -694,7 +692,7 @@ function updateWarmLightPool() {
 }
 
 // ---------------------------------------------------------------------------
-// HUD & Stage-Scoped World Popup Helpers
+// HUD, Rhythm Beat Pulse Strip & Floating Judgment Feedback
 // ---------------------------------------------------------------------------
 function spawnWorldPopup(worldPos, text, kind = 'nice') {
   tmpProj.copy(worldPos).project(camera);
@@ -706,10 +704,33 @@ function spawnWorldPopup(worldPos, text, kind = 'nice') {
   const el = document.createElement('div');
   el.className = `world-popup ${kind}`;
   el.textContent = text;
-  el.style.left = `${Math.max(60, Math.min(rect.width - 60, sx))}px`;
-  el.style.top = `${Math.max(88, Math.min(rect.height - 64, sy))}px`;
+  el.style.left = `${Math.max(66, Math.min(rect.width - 66, sx))}px`;
+  el.style.top = `${Math.max(92, Math.min(rect.height - 76, sy))}px`;
   popupLayer.appendChild(el);
   window.setTimeout(() => el.remove(), 980);
+}
+
+function showBeatJudge(grade) {
+  beatJudge.classList.remove('hidden', 'perfect', 'great', 'good', 'miss', 'pop');
+  if (grade === 'PERFECT') {
+    beatJudge.textContent = '✦ PERFECT! ×2.0';
+    beatJudge.classList.add('perfect');
+  } else if (grade === 'GREAT') {
+    beatJudge.textContent = '★ GREAT! ×1.4';
+    beatJudge.classList.add('great');
+  } else if (grade === 'MISS') {
+    beatJudge.textContent = 'OFF TARGET';
+    beatJudge.classList.add('miss');
+  } else {
+    beatJudge.textContent = 'GOOD';
+    beatJudge.classList.add('good');
+  }
+  void beatJudge.offsetWidth;
+  beatJudge.classList.add('pop');
+  window.clearTimeout(showBeatJudge._tid);
+  showBeatJudge._tid = window.setTimeout(() => {
+    beatJudge.classList.add('hidden');
+  }, 620);
 }
 
 function showActToast(title, subtitle) {
@@ -725,6 +746,31 @@ function showActToast(title, subtitle) {
   }, 2450);
 }
 
+function updateBeatBarUI(beat) {
+  const showBar = state.mode !== 'FINISHED';
+  beatBar.classList.toggle('hidden', !showBar);
+  if (!showBar) return;
+
+  // Two pairs of golden beat diamonds smoothly glide inward over 2 beats, colliding right at center on every beat!
+  const trackHalf = 92; // px from center star to track edge
+  const p1 = beat.beatPhase; // 0 -> 1 over current beat (starts halfway out -> center!)
+  const d1 = (1.0 - p1) * (trackHalf * 0.54);
+  const d2 = (1.0 - p1) * (trackHalf * 0.46) + trackHalf * 0.54;
+
+  beatL1.style.transform = `translate3d(${-d1.toFixed(1)}px, 0, 0) rotate(45deg)`;
+  beatR1.style.transform = `translate3d(${d1.toFixed(1)}px, 0, 0) rotate(45deg)`;
+  beatL2.style.transform = `translate3d(${-d2.toFixed(1)}px, 0, 0) rotate(45deg)`;
+  beatR2.style.transform = `translate3d(${d2.toFixed(1)}px, 0, 0) rotate(45deg)`;
+
+  const fadeOuter = Math.max(0.18, p1 * 0.82);
+  beatL2.style.opacity = fadeOuter.toFixed(2);
+  beatR2.style.opacity = fadeOuter.toFixed(2);
+
+  const hitScale = 1.0 + beat.beatPulse * 0.34 + state.beatHitFlash * 0.35;
+  beatCenter.style.transform = `scale(${hitScale.toFixed(3)})`;
+  beatBar.classList.toggle('in-window', beat.inPerfectWindow);
+}
+
 const hudCache = {
   score: -1,
   gifts: -1,
@@ -732,7 +778,8 @@ const hudCache = {
   sec: -1,
   urgent: null,
   fever: null,
-  charge: -1
+  charge: -1,
+  ready: null
 };
 
 function updateHud() {
@@ -752,6 +799,12 @@ function updateHud() {
     } else {
       comboBadge.classList.add('hidden');
     }
+  }
+
+  const isReady = state.mode === 'READY';
+  if (hudCache.ready !== isReady) {
+    hudCache.ready = isReady;
+    tempoBtn.classList.toggle('hidden', !isReady);
   }
 
   const remaining = Math.max(0, RUN_DURATION - state.runTime);
@@ -969,7 +1022,7 @@ function solveBallisticVelocity(start, end, flightTime, out) {
   return out;
 }
 
-function updateAimTarget() {
+function updateAimTarget(beat) {
   if (state.mode === 'FINISHED') {
     aimViz.group.visible = false;
     return;
@@ -983,20 +1036,18 @@ function updateAimTarget() {
       pos: cottages[0].chimneyWorldPos.clone()
     };
     state.aimTargetPos.copy(cottages[0].chimneyWorldPos);
-    updateAimVisualizerGeometry();
+    updateAimVisualizerGeometry(beat);
     return;
   }
 
-  // Generous thumb-friendly screen-space magnetic lock radius for crisp mobile portrait tapping!
   let bestTarget = null;
-  let bestScore = 0.23;
+  let bestScore = 0.24;
 
   const considerTarget = (kind, obj, worldPos, radiusBonus = 0) => {
     const dist = worldPos.distanceTo(state.sleighPos);
     if (dist > 72 || dist < 4) return;
     tmpProj.copy(worldPos).project(camera);
     if (tmpProj.z < -1 || tmpProj.z > 1) return;
-    // Account for tall portrait aspect ratio when weighting horizontal vs vertical thumb tap!
     const screenDist = Math.hypot(
       (tmpProj.x - state.pointerNdc.x) * 0.72,
       tmpProj.y - state.pointerNdc.y
@@ -1010,16 +1061,16 @@ function updateAimTarget() {
 
   for (const c of cottages) {
     if (!c.delivered) {
-      considerTarget('cottage', c, c.chimneyWorldPos, 0.025);
+      considerTarget('cottage', c, c.chimneyWorldPos, 0.028);
     }
   }
   for (const b of floatingBells) {
     if (!b.hit) {
-      considerTarget('bell', b, b.group.position, 0.036);
+      considerTarget('bell', b, b.group.position, 0.04);
     }
   }
   if (grandTree && (state.act === 3 || state.sleighPos.z < -200)) {
-    considerTarget('tree', grandTree, grandTree.starWorldPos, 0.075);
+    considerTarget('tree', grandTree, grandTree.starWorldPos, 0.08);
     const treeCrown = new THREE.Vector3(PLAZA_CENTER.x, 14.0, PLAZA_CENTER.z);
     tmpProj.copy(treeCrown).project(camera);
     if (tmpProj.z >= -1 && tmpProj.z <= 1) {
@@ -1027,8 +1078,8 @@ function updateAimTarget() {
         (tmpProj.x - state.pointerNdc.x) * 0.72,
         tmpProj.y - state.pointerNdc.y
       );
-      if (crownDist - 0.06 < bestScore) {
-        bestScore = crownDist - 0.06;
+      if (crownDist - 0.065 < bestScore) {
+        bestScore = crownDist - 0.065;
         bestTarget = { kind: 'tree', obj: grandTree, pos: grandTree.starWorldPos.clone() };
       }
     }
@@ -1049,33 +1100,36 @@ function updateAimTarget() {
     }
   }
 
-  updateAimVisualizerGeometry();
+  updateAimVisualizerGeometry(beat);
 }
 
-function updateAimVisualizerGeometry() {
+function updateAimVisualizerGeometry(beat) {
   const start = getSantaThrowOrigin(tmpV1);
   const end = state.aimTargetPos;
   const dist = start.distanceTo(end);
-  const flightTime = THREE.MathUtils.clamp(dist / 45, 0.3, 0.56);
+  const flightTime = THREE.MathUtils.clamp(dist / 46, 0.28, 0.52);
   const vel = solveBallisticVelocity(start, end, flightTime, tmpV2);
 
-  let arcColor = 0xffdf82;
-  let reticleScale = 1.0;
+  let arcColor = beat.inPerfectWindow ? 0xfff3a6 : 0xffd878;
+  let reticleScale = 1.0 + beat.beatPulse * 0.14;
   if (state.lockedTarget) {
     if (state.lockedTarget.kind === 'cottage' && !state.lockedTarget.obj.isOpen) {
       arcColor = 0xff6670;
       reticleScale = 1.08;
+    } else if (beat.inPerfectWindow) {
+      arcColor = 0xfff49c; // Radiant gold flash right on the beat!
+      reticleScale = 1.32 + beat.beatPulse * 0.16;
     } else if (state.lockedTarget.kind === 'bell' || state.lockedTarget.kind === 'tree') {
-      arcColor = 0xfff08a;
-      reticleScale = 1.34;
+      arcColor = 0xffe880;
+      reticleScale = 1.28;
     } else {
-      arcColor = 0x6ef0b4;
-      reticleScale = 1.22 + Math.sin(state.elapsed * 9) * 0.08;
+      arcColor = 0x72f0b8;
+      reticleScale = 1.2;
     }
   }
 
   const count = aimViz.dots.length;
-  const flowPhase = (state.elapsed * 2.2) % 1;
+  const flowPhase = (beat.beatFloat * 1.0) % 1;
   for (let i = 0; i < count; i++) {
     const u = (i + flowPhase) / count;
     const t = u * flightTime;
@@ -1086,7 +1140,7 @@ function updateAimVisualizerGeometry() {
       start.z + vel.z * t
     );
     dot.material.color.setHex(arcColor);
-    const sz = 0.56 + Math.sin(u * Math.PI) * 0.44;
+    const sz = (0.54 + Math.sin(u * Math.PI) * 0.42) * (1.0 + beat.beatPulse * 0.16);
     dot.scale.set(sz, sz, 1);
   }
 
@@ -1098,15 +1152,16 @@ function updateAimVisualizerGeometry() {
 }
 
 // ---------------------------------------------------------------------------
-// Gift Launching & Deliveries
+// Beat-Timed Gift Launching & Rhythm Scoring
 // ---------------------------------------------------------------------------
-function launchSingleGift(startPos, targetPos, intendedTarget, isBonus = false) {
+function launchSingleGift(startPos, targetPos, intendedTarget, { isBonus = false, timing = null } = {}) {
   const isFever = state.feverTimer > 0;
   const dist = startPos.distanceTo(targetPos);
-  const flightTime = THREE.MathUtils.clamp(dist / 45, 0.3, 0.56);
+  const flightTime = THREE.MathUtils.clamp(dist / 46, 0.28, 0.52);
   const vel = solveBallisticVelocity(startPos, targetPos, flightTime, new THREE.Vector3());
 
-  const mesh = createGiftMesh(state.paletteCounter++, isFever || isBonus);
+  const isPerfectGlow = timing && timing.grade === 'PERFECT';
+  const mesh = createGiftMesh(state.paletteCounter++, isFever || isBonus || isPerfectGlow);
   mesh.position.copy(startPos);
   worldGroup.add(mesh);
 
@@ -1119,6 +1174,7 @@ function launchSingleGift(startPos, targetPos, intendedTarget, isBonus = false) 
     intendedTarget,
     isBonus,
     isFever,
+    timing: timing || { grade: 'GOOD', mult: 1.0, feverGain: 1, barIndex: 0 },
     bounced: false,
     spin: new THREE.Vector3(5 + Math.random() * 4, 6 + Math.random() * 4, 3 + Math.random() * 3)
   });
@@ -1127,7 +1183,8 @@ function launchSingleGift(startPos, targetPos, intendedTarget, isBonus = false) 
 function triggerThrow() {
   if (state.mode === 'FINISHED') return;
 
-  if (state.mode === 'READY') {
+  const isOpeningLaunch = state.mode === 'READY';
+  if (isOpeningLaunch) {
     state.mode = 'PLAYING';
     audio.startMusic();
   } else {
@@ -1136,28 +1193,38 @@ function triggerThrow() {
 
   if (state.throwCooldown > 0) return;
 
+  // Evaluate player tap timing right against the live Web Audio rhythm grid!
+  const timing = isOpeningLaunch
+    ? { grade: 'PERFECT', mult: 2.0, feverGain: 2, offsetSec: 0, barIndex: 0 }
+    : audio.evaluateTapTiming();
+
   const isFever = state.feverTimer > 0;
-  state.throwCooldown = isFever ? THROW_COOLDOWN * 0.8 : THROW_COOLDOWN;
+  state.throwCooldown = isFever ? THROW_COOLDOWN * 0.78 : THROW_COOLDOWN;
   state.throwAnim = 1.0;
   state.giftsThrown++;
+  state.beatHitFlash = timing.grade === 'PERFECT' ? 1.0 : timing.grade === 'GREAT' ? 0.65 : 0.25;
 
-  audio.playToss(isFever);
+  // Immediate rhythmic audio + HUD confirmation on tap!
+  audio.playToss(isFever, timing.grade, timing.barIndex);
+  if (state.lockedTarget) {
+    showBeatJudge(timing.grade);
+  }
 
   const startPos = getSantaThrowOrigin(new THREE.Vector3());
   const aimPos = state.aimTargetPos.clone();
   const locked = state.lockedTarget ? { ...state.lockedTarget } : null;
 
-  launchSingleGift(startPos, aimPos, locked, false);
+  launchSingleGift(startPos, aimPos, locked, { isBonus: false, timing });
 
   if (isFever) {
     const candidates = findNearestUnlitTargets(aimPos, locked ? locked.obj : null, 2, 48);
     candidates.forEach((cand) => {
-      launchSingleGift(startPos, cand.pos, cand, true);
+      launchSingleGift(startPos, cand.pos, cand, { isBonus: true, timing });
     });
     for (let k = candidates.length; k < 2; k++) {
       const side = k === 0 ? -1 : 1;
       const fanPos = aimPos.clone().add(new THREE.Vector3(side * 4.2, 0, -2.5));
-      launchSingleGift(startPos, fanPos, null, true);
+      launchSingleGift(startPos, fanPos, null, { isBonus: true, timing });
     }
   }
 }
@@ -1182,17 +1249,34 @@ function findNearestUnlitTargets(fromPos, excludeObj, limit = 2, maxDist = 46) {
   return list.slice(0, limit);
 }
 
-function awardComboAndFever(isSpecial = false) {
+function recordTimingHit(timing, isBonus = false) {
+  if (isBonus) return;
+  if (timing.grade === 'PERFECT') state.perfectHits++;
+  else if (timing.grade === 'GREAT') state.greatHits++;
+  else state.goodHits++;
+}
+
+function awardComboAndFever(isSpecial = false, timing = null) {
   state.combo++;
   if (state.combo > state.bestCombo) state.bestCombo = state.combo;
   pulseComboBadge();
 
+  // Upgrade live adaptive symphony stems dynamically as Combo climbs!
+  audio.setModes({
+    fever: state.feverTimer > 0,
+    finale: state.act === 3,
+    combo: state.combo
+  });
+
   if (state.feverTimer <= 0) {
-    state.feverCharge = Math.min(FEVER_THRESHOLD, state.feverCharge + (isSpecial ? 2 : 1));
+    const baseGain = timing && timing.grade === 'PERFECT' ? 2 : 1;
+    const bonusGain = isSpecial ? 1 : 0;
+    state.feverCharge = Math.min(FEVER_THRESHOLD, state.feverCharge + baseGain + bonusGain);
     if (state.feverCharge >= FEVER_THRESHOLD) {
       state.feverCharge = 0;
       state.feverTimer = FEVER_DURATION;
       audio.playFeverStart();
+      audio.setModes({ fever: true, finale: state.act === 3, combo: state.combo });
       triggerImpactFlash(state.sleighPos, 0xffd466, 16, 0.2);
       spawnConfettiBurst(state.sleighPos.clone().add(new THREE.Vector3(0, 1, -2)), 24, 1.2, true);
     }
@@ -1201,6 +1285,9 @@ function awardComboAndFever(isSpecial = false) {
 
 function resetCombo() {
   state.combo = 0;
+  state.missedThrows++;
+  showBeatJudge('MISS');
+  audio.setModes({ fever: state.feverTimer > 0, finale: state.act === 3, combo: 0 });
   if (state.feverTimer <= 0) {
     state.feverCharge = Math.max(0, state.feverCharge - 1);
   }
@@ -1213,9 +1300,12 @@ function hideOnboardingHint() {
   }
 }
 
-function deliverToCottage(cottage, isBonus = false) {
+function deliverToCottage(cottage, { isBonus = false, timing = null } = {}) {
   if (cottage.delivered) return false;
   if (cottage.type === 'gremlin' && !cottage.isOpen && !isBonus) return false;
+
+  const tInfo = timing || { grade: 'GOOD', mult: 1.0, feverGain: 1 };
+  const tempoCfg = audio.getTempoConfig();
 
   cottage.delivered = true;
   cottage.bounceTime = 1.0;
@@ -1232,63 +1322,88 @@ function deliverToCottage(cottage, isBonus = false) {
   state.housesLit++;
   state.giftsDelivered++;
   hideOnboardingHint();
+  recordTimingHit(tInfo, isBonus);
 
   const isVip = cottage.type === 'vip';
   const isGremlin = cottage.type === 'gremlin';
-  awardComboAndFever(isVip);
+  awardComboAndFever(isVip, tInfo);
 
   const basePts = isVip ? 300 : isGremlin ? 200 : 100;
-  const comboMult = 1 + Math.min(state.combo - 1, 8) * 0.22;
+  const comboMult = 1 + Math.min(state.combo - 1, 10) * 0.20;
   const feverMult = state.feverTimer > 0 ? 1.5 : 1.0;
-  const pts = Math.round(basePts * comboMult * feverMult);
+  const pts = Math.round(basePts * tInfo.mult * tempoCfg.scoreMult * comboMult * feverMult);
   state.score += pts;
 
-  audio.playHit(state.combo, isVip);
-  triggerImpactFlash(cottage.chimneyWorldPos, isVip ? 0xffd466 : 0xffb347, isVip ? 15 : 11, isVip ? 0.18 : 0.10);
-  spawnConfettiBurst(cottage.chimneyWorldPos, isVip ? 24 : 16, isVip ? 1.15 : 0.95, isVip);
-  spawnShockwave(cottage.chimneyWorldPos, isVip ? 0xffe072 : 0x68f0b4, isVip ? 8.0 : 5.4);
+  audio.playHit(state.combo, isVip, tInfo.grade);
+  const isPerfect = tInfo.grade === 'PERFECT';
+  triggerImpactFlash(
+    cottage.chimneyWorldPos,
+    isPerfect || isVip ? 0xffdf72 : 0xffb347,
+    isPerfect || isVip ? 16 : 11,
+    isPerfect || isVip ? 0.17 : 0.09
+  );
+  spawnConfettiBurst(
+    cottage.chimneyWorldPos,
+    isPerfect || isVip ? 24 : 16,
+    isPerfect || isVip ? 1.18 : 0.95,
+    isVip || isPerfect
+  );
+  spawnShockwave(
+    cottage.chimneyWorldPos,
+    isPerfect ? 0xfff08a : isVip ? 0xffe072 : 0x68f0b4,
+    isPerfect || isVip ? 8.2 : 5.4
+  );
 
-  const label = isVip
-    ? `+${pts} GOLDEN MANOR!`
-    : isGremlin
-      ? `+${pts} SNEAKY DROP!`
-      : state.combo >= 4
-        ? `+${pts} HO HO HO!`
-        : `+${pts} NICE!`;
-  spawnWorldPopup(cottage.chimneyWorldPos, label, isVip ? 'gold' : 'nice');
+  const tag = isPerfect ? 'PERFECT!' : tInfo.grade === 'GREAT' ? 'GREAT!' : isVip ? 'MANOR!' : 'NICE!';
+  spawnWorldPopup(
+    cottage.chimneyWorldPos,
+    `+${pts} ${tag}`,
+    isPerfect || isVip ? 'gold' : 'nice'
+  );
   return true;
 }
 
-function hitFloatingBell(bell) {
+function hitFloatingBell(bell, timing = null) {
   if (bell.hit) return;
+  const tInfo = timing || { grade: 'GOOD', mult: 1.0, feverGain: 1 };
+  const tempoCfg = audio.getTempoConfig();
+
   bell.hit = true;
   bell.group.visible = false;
   state.giftsDelivered++;
   hideOnboardingHint();
-  awardComboAndFever(true);
+  recordTimingHit(tInfo, false);
+  awardComboAndFever(true, tInfo);
 
-  const pts = Math.round(350 * (state.feverTimer > 0 ? 1.5 : 1));
+  const pts = Math.round(350 * tInfo.mult * tempoCfg.scoreMult * (state.feverTimer > 0 ? 1.5 : 1));
   state.score += pts;
 
   audio.playBellShockwave();
   triggerImpactFlash(bell.group.position, 0xffe678, 16, 0.22);
   spawnConfettiBurst(bell.group.position, 28, 1.25, true);
   spawnShockwave(bell.group.position, 0xffee88, 13.5);
-  spawnWorldPopup(bell.group.position, `+${pts} JINGLE BLAST!`, 'bell');
+  spawnWorldPopup(
+    bell.group.position,
+    `+${pts} ${tInfo.grade === 'PERFECT' ? 'PERFECT BELL!' : 'JINGLE BLAST!'}`,
+    'bell'
+  );
 
   const nearby = findNearestUnlitTargets(bell.group.position, null, 3, 56);
   nearby.forEach((cand) => {
-    launchSingleGift(bell.group.position.clone(), cand.pos, cand, true);
+    launchSingleGift(bell.group.position.clone(), cand.pos, cand, { isBonus: true, timing: tInfo });
   });
 }
 
-function hitGrandTreeStar() {
+function hitGrandTreeStar(timing = null) {
   if (!grandTree || grandTree.hitCooldown > 0) return;
-  grandTree.hitCooldown = 0.5;
+  const tInfo = timing || { grade: 'GOOD', mult: 1.0, feverGain: 1 };
+  const tempoCfg = audio.getTempoConfig();
+  grandTree.hitCooldown = 0.36; // Fast enough to tap ON EVERY BEAT during the Starlight Finale!
 
   state.giftsDelivered++;
   hideOnboardingHint();
-  awardComboAndFever(true);
+  recordTimingHit(tInfo, false);
+  awardComboAndFever(true, tInfo);
 
   if (grandTree.litTierCount < grandTree.tiers.length) {
     const tier = grandTree.tiers[grandTree.litTierCount];
@@ -1301,7 +1416,7 @@ function hitGrandTreeStar() {
   }
 
   const allLit = grandTree.litTierCount >= grandTree.tiers.length;
-  const pts = Math.round((allLit ? 450 : 250) * (state.feverTimer > 0 ? 1.5 : 1));
+  const pts = Math.round((allLit ? 450 : 250) * tInfo.mult * tempoCfg.scoreMult * (state.feverTimer > 0 ? 1.5 : 1));
   state.score += pts;
 
   audio.playGrandTreeHit(grandTree.litTierCount);
@@ -1317,8 +1432,8 @@ function hitGrandTreeStar() {
   }
 
   const text = allLit
-    ? `+${pts} MERRY CHRISTMAS!`
-    : `+${pts} TREE TIER ${grandTree.litTierCount}/7!`;
+    ? `+${pts} ENCORE STAR!`
+    : `+${pts} ${tInfo.grade === 'PERFECT' ? 'PERFECT ' : ''}TIER ${grandTree.litTierCount}/7!`;
   spawnWorldPopup(grandTree.starWorldPos, text, 'bell');
 }
 
@@ -1356,14 +1471,14 @@ function updateGifts(dt) {
 
     for (const b of floatingBells) {
       if (!b.hit && g.pos.distanceTo(b.group.position) <= b.hitRadius) {
-        hitFloatingBell(b);
+        hitFloatingBell(b, g.timing);
         resolved = true;
         break;
       }
     }
 
-    if (!resolved && grandTree && g.pos.distanceTo(grandTree.starWorldPos) <= 4.4) {
-      hitGrandTreeStar();
+    if (!resolved && grandTree && g.pos.distanceTo(grandTree.starWorldPos) <= 4.5) {
+      hitGrandTreeStar(g.timing);
       resolved = true;
     }
 
@@ -1382,7 +1497,7 @@ function updateGifts(dt) {
             resetCombo();
             break;
           } else {
-            deliverToCottage(c, g.isBonus);
+            deliverToCottage(c, { isBonus: g.isBonus, timing: g.timing });
             resolved = true;
             break;
           }
@@ -1407,9 +1522,14 @@ function updateGifts(dt) {
 }
 
 // ---------------------------------------------------------------------------
-// World Entities, Articulated Reindeer Gallop & Portrait Cinema Camera!
+// Beat-Synced World Entities, Reindeer Gallop & Portrait Cinema Camera!
 // ---------------------------------------------------------------------------
-function updateWorldEntities(dt) {
+function updateWorldEntities(dt, beat, isNewBeat) {
+  // Smooth 3D approach ring scale: glides from 2.35x -> 1.0x flush on EVERY musical beat!
+  const approachScale = 1.0 + (1.0 - beat.beatPhase) * 1.35;
+  const ringOpacity = beat.inPerfectWindow ? 0.96 : 0.30 + beat.beatPhase * 0.56;
+  const ringColor = beat.inPerfectWindow ? 0xfff5a8 : 0xffd57c;
+
   for (const c of cottages) {
     const dz = c.group.position.z - state.sleighPos.z;
     const inViewBand = state.act === 3 ? (c.group.position.z < -180) : (dz < 18 && dz > -118);
@@ -1428,8 +1548,9 @@ function updateWorldEntities(dt) {
     });
 
     if (c.type === 'gremlin' && !c.delivered && c.lidPivot && c.gremlinHead) {
-      const wave = Math.sin(state.elapsed * 2.0 + c.lidPhase);
-      c.isOpen = wave > -0.25;
+      // Gremlin hatches dance predictably on a 4-beat musical bar cycle!
+      const barWave = Math.sin(beat.beatFloat * (Math.PI / 2) + c.lidPhase);
+      c.isOpen = barWave > -0.22;
       c.lidPivot.rotation.z = THREE.MathUtils.lerp(c.lidPivot.rotation.z, c.isOpen ? 1.85 : 0.0, dt * 11);
       const targetGY = c.chimneyTopLocal.y + (c.isOpen ? -0.58 : 0.48);
       c.gremlinHead.position.y = THREE.MathUtils.lerp(c.gremlinHead.position.y, targetGY, dt * 10);
@@ -1441,9 +1562,17 @@ function updateWorldEntities(dt) {
 
     if (!c.delivered) {
       c.floatingIcon.rotation.y += dt * 2.2;
-      c.floatingIcon.position.y = (c.type === 'vip' ? 2.45 : 1.95) + Math.sin(state.elapsed * 3.4 + c.id) * 0.24;
-      const pulse = 1 + Math.sin(state.elapsed * 4.8 + c.id) * 0.09;
+      c.floatingIcon.position.y = (c.type === 'vip' ? 2.45 : 1.95) + beat.beatPulse * 0.34;
+      const pulse = 1 + beat.beatPulse * 0.14;
       c.beaconGroup.scale.set(pulse, 1, pulse);
+
+      if (c.beatRing && c.beatRingMat) {
+        c.beatRing.scale.setScalar(approachScale);
+        c.beatRingMat.opacity = ringOpacity;
+        c.beatRingMat.color.setHex(
+          c.type === 'gremlin' && !c.isOpen ? 0xff6b72 : ringColor
+        );
+      }
     } else {
       if (c.bounceTime > 0) {
         c.bounceTime = Math.max(0, c.bounceTime - dt * 2.4);
@@ -1453,32 +1582,41 @@ function updateWorldEntities(dt) {
         c.bodyGroup.scale.set(1, 1, 1);
       }
 
+      // Eave fairy lights pulse cleanly to the live beat!
       c.fairyLights.forEach((fl) => {
-        fl.mat.emissiveIntensity = 1.65 + 0.85 * Math.sin(state.elapsed * 6.2 + fl.phase);
+        fl.mat.emissiveIntensity = 1.55 + beat.beatPulse * 1.15 + 0.35 * Math.sin(state.elapsed * 5 + fl.phase);
       });
 
+      // Awakened yard snowmen hop joyfully IN SYNC with every musical beat!
       const sm = c.snowman;
       sm.group.scale.setScalar(THREE.MathUtils.lerp(sm.group.scale.x, 0.8, dt * 6));
-      sm.group.position.y = Math.abs(Math.sin(state.elapsed * 6.0 + c.id)) * 0.44;
-      sm.leftArmPivot.rotation.z = Math.sin(state.elapsed * 9.0 + c.id) * 0.42;
-      sm.rightArmPivot.rotation.z = -Math.sin(state.elapsed * 9.0 + c.id) * 0.42;
+      sm.group.position.y = Math.abs(Math.sin(beat.beatFloat * Math.PI + c.id * 0.4)) * 0.44;
+      sm.leftArmPivot.rotation.z = Math.sin(beat.beatFloat * Math.PI * 2 + c.id) * 0.42;
+      sm.rightArmPivot.rotation.z = -Math.sin(beat.beatFloat * Math.PI * 2 + c.id) * 0.42;
     }
   }
 
   for (const b of floatingBells) {
     if (b.hit) continue;
-    b.group.position.y = b.basePos.y + Math.sin(state.elapsed * 2.1 + b.phase) * 0.8;
+    b.group.position.y = b.basePos.y + Math.sin(beat.beatFloat * Math.PI * 0.5 + b.phase) * 0.72;
     if (b.basePos.z === PLAZA_CENTER.z) {
       const ang = state.elapsed * 0.52 + b.phase;
       b.group.position.x = PLAZA_CENTER.x + Math.cos(ang) * 14.2;
       b.group.position.z = PLAZA_CENTER.z + Math.sin(ang) * 14.2;
     } else {
-      b.group.position.x = b.basePos.x + Math.sin(state.elapsed * 1.35 + b.phase) * 1.8;
+      b.group.position.x = b.basePos.x + Math.sin(state.elapsed * 1.3 + b.phase) * 1.6;
     }
     b.group.rotation.y += dt * 1.1;
-    b.aura.rotation.x = state.elapsed * 1.7;
+    b.aura.rotation.x = state.elapsed * 1.6;
     b.aura.rotation.y = state.elapsed * 1.2;
-    // Never photobomb the camera lens once Santa flies past a floating balloon bell!
+
+    if (b.beatRing && b.beatRingMat) {
+      b.beatRing.scale.setScalar(1.0 + (1.0 - beat.beatPhase) * 1.05);
+      b.beatRingMat.opacity = ringOpacity;
+      b.beatRingMat.color.setHex(ringColor);
+      b.beatRing.lookAt(camera.position);
+    }
+
     const distCam = b.group.position.distanceTo(camera.position);
     const passedSleigh = !state.inOrbit && b.group.position.z > state.sleighPos.z - 4.0;
     b.group.visible = !passedSleigh && distCam > 17.5;
@@ -1489,7 +1627,25 @@ function updateWorldEntities(dt) {
     grandTree.star.rotation.y += dt * 1.4;
     grandTree.starRing.rotation.y -= dt * 1.1;
     grandTree.starRing.rotation.x = Math.sin(state.elapsed * 1.9) * 0.32;
-    grandTree.star.scale.setScalar(1 + Math.sin(state.elapsed * 4.2) * 0.07);
+    grandTree.star.scale.setScalar(1.0 + beat.beatPulse * 0.20);
+
+    if (grandTree.starBeatRing && grandTree.starBeatMat) {
+      grandTree.starBeatRing.scale.setScalar(1.0 + (1.0 - beat.beatPhase) * 1.1);
+      grandTree.starBeatMat.opacity = ringOpacity;
+      grandTree.starBeatMat.color.setHex(ringColor);
+      grandTree.starBeatRing.lookAt(camera.position);
+    }
+  }
+
+  // Beat-synced Starlight Finale fireworks burst right on every 2nd beat!
+  if (isNewBeat && (state.act === 3 || state.mode === 'FINISHED') && beat.beatIndex % 2 === 0) {
+    spawnFirework(
+      new THREE.Vector3(
+        PLAZA_CENTER.x + (Math.random() - 0.5) * 26,
+        23 + Math.random() * 10,
+        PLAZA_CENTER.z + (Math.random() - 0.5) * 24
+      )
+    );
   }
 
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -1523,18 +1679,19 @@ function updateWorldEntities(dt) {
   impactLight.intensity = THREE.MathUtils.lerp(impactLight.intensity, 0, dt * 7.5);
   state.flashIntensity = Math.max(0, state.flashIntensity - dt * 2.8);
   state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 1.4);
+  state.beatHitFlash = Math.max(0, state.beatHitFlash - dt * 4.5);
 }
 
-function updateSleighAndCamera(dt) {
+function updateSleighAndCamera(dt, beat, isNewBeat) {
   const isFever = state.feverTimer > 0;
-  const hoverBob = Math.sin(state.elapsed * 3.0) * 0.26;
+  // Sleigh glides & bobs rhythmically in time with the Christmas groove!
+  const hoverBob = Math.sin(beat.beatFloat * Math.PI) * 0.24;
   const isWideCam = state.camMode === 'wide';
 
-  // Portrait-tuned vertical FOV: frames BOTH left/right cottages, hero sleigh, sky & Moon gracefully!
   const baseFov = isWideCam ? 68 : 61;
-  const desiredFov = baseFov + state.feverBlend * 7.5;
-  if (Math.abs(camera.fov - desiredFov) > 0.05) {
-    camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 5);
+  const desiredFov = baseFov + state.feverBlend * 7.5 + beat.beatPulse * 0.7;
+  if (Math.abs(camera.fov - desiredFov) > 0.04) {
+    camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 6);
     camera.updateProjectionMatrix();
   }
 
@@ -1546,8 +1703,6 @@ function updateSleighAndCamera(dt) {
     sleigh.root.position.copy(state.sleighPos);
     sleigh.root.rotation.set(0.03, state.sleighYaw, state.sleighBank);
 
-    // Tall 9:16 Cinema Portrait Composition:
-    // Lower third = Hero Baroque Sleigh + 4 Reindeer; Middle = Winding Village; Top = Alps + Aurora + Moon!
     camera.position.set(
       state.sleighPos.x * 0.45 - 1.35,
       state.sleighPos.y + (isWideCam ? 7.8 : 5.6),
@@ -1560,12 +1715,12 @@ function updateSleighAndCamera(dt) {
     if (state.act === 1 && state.runTime >= ACT2_TIME) {
       state.act = 2;
       phaseBanner.textContent = 'FROSTBRIDGE MARKET';
-      showActToast('FROSTBRIDGE MARKET!', 'Watch for Golden Manors & Sneaky Chimney Lids!');
+      showActToast('FROSTBRIDGE MARKET!', 'Tap on the beat for ×2 PERFECT drops!');
     } else if (state.act === 2 && state.runTime >= ACT3_TIME) {
       state.act = 3;
       phaseBanner.textContent = 'STARLIGHT FINALE';
-      audio.setModes({ fever: isFever, finale: true });
-      showActToast('STARLIGHT FINALE!', 'Light up the Grand Tree & Plaza Chimneys!');
+      audio.setModes({ fever: isFever, finale: true, combo: state.combo });
+      showActToast('STARLIGHT FINALE!', 'Tap the Grand Tree Star ON THE BEAT!');
       state.orbitAngle = Math.atan2(
         state.sleighPos.z - PLAZA_CENTER.z,
         state.sleighPos.x - PLAZA_CENTER.x
@@ -1627,20 +1782,6 @@ function updateSleighAndCamera(dt) {
       camera.position.lerp(tmpV1.set(cx, isWideCam ? 22.8 : 20.2, cz), dt * 4.2);
       camera.lookAt(PLAZA_CENTER.x, 11.4, PLAZA_CENTER.z);
     }
-
-    if (state.act === 3) {
-      state.fireworkTimer -= dt;
-      if (state.fireworkTimer <= 0) {
-        state.fireworkTimer = 0.95;
-        spawnFirework(
-          new THREE.Vector3(
-            PLAZA_CENTER.x + (Math.random() - 0.5) * 26,
-            23 + Math.random() * 10,
-            PLAZA_CENTER.z + (Math.random() - 0.5) * 24
-          )
-        );
-      }
-    }
   } else if (state.mode === 'FINISHED') {
     state.orbitAngle -= dt * 0.34;
     const r = ORBIT_RADIUS + 3;
@@ -1664,18 +1805,6 @@ function updateSleighAndCamera(dt) {
       dt * 3
     );
     camera.lookAt(PLAZA_CENTER.x, 11.5, PLAZA_CENTER.z);
-
-    state.fireworkTimer -= dt;
-    if (state.fireworkTimer <= 0) {
-      state.fireworkTimer = 1.1;
-      spawnFirework(
-        new THREE.Vector3(
-          PLAZA_CENTER.x + (Math.random() - 0.5) * 28,
-          23 + Math.random() * 12,
-          PLAZA_CENTER.z + (Math.random() - 0.5) * 26
-        )
-      );
-    }
   }
 
   if (state.shakeIntensity > 0.005) {
@@ -1686,19 +1815,18 @@ function updateSleighAndCamera(dt) {
   moonDirLight.position.set(state.sleighPos.x + 34, 62, state.sleighPos.z + 28);
   moonDirLight.target.position.set(state.sleighPos.x, 0, state.sleighPos.z - 18);
 
-  // Authentic Articulated 2-Joint Galloping Animation for All 4 Sculpted Reindeer!
-  const gallopSpeed = isFever ? 14.5 : 9.8;
+  // Articulated 4-Reindeer Team Gallops IN EXACT SYNC with the live musical beat!
+  const beatRad = beat.beatFloat * Math.PI * (isFever ? 2.0 : 1.0);
   sleigh.reindeer.forEach((deer, idx) => {
-    const rankPhase = idx < 2 ? 0 : 1.4;
-    const stride = state.elapsed * gallopSpeed + rankPhase + idx * 0.65;
-    deer.group.position.y = (idx < 2 ? 0.54 : 0.36) + Math.sin(stride) * 0.18;
-    deer.group.rotation.x = Math.cos(stride) * 0.08;
+    const rankPhase = idx < 2 ? 0 : Math.PI * 0.5;
+    const stride = beatRad + rankPhase + idx * 0.4;
+    deer.group.position.y = (idx < 2 ? 0.54 : 0.36) + Math.sin(stride) * 0.20;
+    deer.group.rotation.x = Math.cos(stride) * 0.09;
     deer.legs.forEach((leg) => {
-      const lp = state.elapsed * gallopSpeed + leg.phase + rankPhase;
+      const lp = beatRad + leg.phase + rankPhase;
       const swing = Math.sin(lp);
-      leg.pivot.rotation.x = swing * 0.64;
+      leg.pivot.rotation.x = swing * 0.65;
       if (leg.knee) {
-        // Authentic forward-leg fold / hind-leg extension!
         leg.knee.rotation.x = leg.isFront
           ? Math.max(0, -swing) * 0.72 + 0.12
           : -Math.max(0, swing) * 0.55 - 0.08;
@@ -1707,19 +1835,18 @@ function updateSleighAndCamera(dt) {
   });
 
   sleigh.scarfSegments.forEach((seg, idx) => {
-    seg.rotation.y = Math.sin(state.elapsed * (isFever ? 17 : 10) - idx * 0.85) * 0.22 - state.sleighBank * 0.35;
-    seg.rotation.x = Math.cos(state.elapsed * (isFever ? 13 : 7.5) - idx * 0.6) * 0.11;
+    seg.rotation.y = Math.sin(beat.beatFloat * Math.PI * 2 - idx * 0.85) * 0.22 - state.sleighBank * 0.35;
+    seg.rotation.x = Math.cos(beat.beatFloat * Math.PI * 1.5 - idx * 0.6) * 0.11;
   });
-  sleigh.hatPivot.rotation.z = Math.sin(state.elapsed * 5.5) * 0.07 - state.sleighBank * 0.25;
+  sleigh.hatPivot.rotation.z = Math.sin(beat.beatFloat * Math.PI) * 0.08 - state.sleighBank * 0.25;
 
-  sleigh.rudolph.noseMat.emissiveIntensity = isFever
-    ? 4.0 + Math.sin(state.elapsed * 16) * 1.1
-    : 2.6 + Math.sin(state.elapsed * 4.5) * 0.5;
-  sleigh.rudolph.noseLight.intensity = isFever ? 6.2 : 3.8;
+  // Rudolph's ruby nose & sleigh runners pulse gently on every beat!
+  sleigh.rudolph.noseMat.emissiveIntensity = (isFever ? 3.8 : 2.3) + beat.beatPulse * 1.4;
+  sleigh.rudolph.noseLight.intensity = (isFever ? 5.6 : 3.5) + beat.beatPulse * 1.2;
 
   sleigh.runnerThrusterMats.forEach((tm) => {
     tm.emissive.setHex(isFever ? 0xffe280 : 0xffb336);
-    tm.emissiveIntensity = isFever ? 2.1 : 0.68;
+    tm.emissiveIntensity = (isFever ? 1.9 : 0.65) + beat.beatPulse * 0.85;
   });
 
   if (state.throwAnim > 0) {
@@ -1730,14 +1857,16 @@ function updateSleighAndCamera(dt) {
   }
 
   state.trailTimer -= dt;
-  if (state.trailTimer <= 0) {
-    state.trailTimer = isFever ? 0.044 : 0.08;
+  if (state.trailTimer <= 0 || isNewBeat) {
+    state.trailTimer = isFever ? 0.044 : 0.085;
     [-0.96, 0.96].forEach((rx) => {
       const wakeWorld = new THREE.Vector3(rx, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld);
-      const col = isFever
-        ? (Math.random() > 0.45 ? 0xffe07a : 0x74e8c0)
-        : (Math.random() > 0.45 ? 0xffdc84 : 0xc0dcff);
-      spawnTrailSpark(wakeWorld, col, isFever ? 0.72 : 0.44, texPack.starSparkSprite);
+      const col = isNewBeat
+        ? 0xfff0a0
+        : isFever
+          ? (Math.random() > 0.45 ? 0xffe07a : 0x74e8c0)
+          : (Math.random() > 0.45 ? 0xffdc84 : 0xc0dcff);
+      spawnTrailSpark(wakeWorld, col, isNewBeat ? 0.72 : isFever ? 0.68 : 0.42, texPack.starSparkSprite);
     });
   }
 }
@@ -1762,16 +1891,18 @@ function updateSnowLayer(layer, dt, cx, cz) {
 }
 
 // ---------------------------------------------------------------------------
-// Finish & Instant Replay
+// Rhythm Grade Report Card & Instant Replay / Next Tempo Progression!
 // ---------------------------------------------------------------------------
 function finishRun() {
   state.mode = 'FINISHED';
   state.feverTimer = 0;
-  audio.setModes({ fever: false, finale: false });
+  audio.setModes({ fever: false, finale: false, combo: 0 });
   audio.stopMusic();
   audio.playVictory();
   aimViz.group.visible = false;
   feverBanner.classList.add('hidden');
+  beatBar.classList.add('hidden');
+  beatJudge.classList.add('hidden');
   hideOnboardingHint();
 
   for (let i = 0; i < 4; i++) {
@@ -1784,48 +1915,86 @@ function finishRun() {
     );
   }
 
-  let stars = '★☆☆';
+  const totalJudged = Math.max(1, state.perfectHits + state.greatHits + state.goodHits + state.missedThrows);
+  const syncScore = Math.round(
+    ((state.perfectHits * 1.0 + state.greatHits * 0.75 + state.goodHits * 0.45) / totalJudged) * 100
+  );
+  const isFullCombo = state.missedThrows === 0 && state.giftsDelivered >= 8;
+  const isRhythmMaster = state.perfectHits >= 6 && state.perfectHits / Math.max(1, state.perfectHits + state.greatHits + state.goodHits) >= 0.65;
+
+  let grade = 'B';
   let rank = 'MERRY ELF';
-  let sub = 'Warm hearths are glowing across Pine Valley!';
-  if (state.score >= 4200) {
-    stars = '★★★';
-    rank = "SANTA'S LEGEND";
-    sub = 'Every storybook rooftop sparkles with Christmas magic!';
-  } else if (state.score >= 2200) {
-    stars = '★★☆';
-    rank = 'HOLIDAY HERO';
-    sub = 'The whole alpine village is cheering for your sleigh!';
+  let sub = 'Tap right as the golden rings snap to boost your Rhythm Sync!';
+  if (state.score >= 9500 || (syncScore >= 86 && state.giftsDelivered >= 14)) {
+    grade = 'S+';
+    rank = 'MAESTRO OF CHRISTMAS';
+    sub = 'Flawless rhythm! Every rooftop sang in harmony!';
+  } else if (state.score >= 6000 || (syncScore >= 72 && state.giftsDelivered >= 10)) {
+    grade = 'S';
+    rank = "SANTA'S VIRTUOSO";
+    sub = 'Sparkling beat sync across the entire alpine valley!';
+  } else if (state.score >= 3200 || state.giftsDelivered >= 7) {
+    grade = 'A';
+    rank = 'HOLIDAY GROOVER';
+    sub = 'Great flow — push for S+ or step up to a faster tempo!';
+  } else if (state.giftsDelivered < 3) {
+    grade = 'C';
+    rank = 'SNOWY WARM-UP';
+    sub = 'Follow the glowing beat bar to chain ×2 PERFECT drops!';
   }
 
-  const isNewBest = state.score > state.bestScore && state.score > 0;
+  const prevBest = getBestScore(state.tempoKey);
+  const isNewBest = state.score > prevBest && state.score > 0;
   if (isNewBest) {
-    state.bestScore = state.score;
-    localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
+    setBestScore(state.tempoKey, state.score);
   }
+  const bestScore = Math.max(prevBest, state.score);
+  localStorage.setItem(BEST_GRADE_PREFIX + state.tempoKey, grade);
 
-  const accuracy =
-    state.giftsThrown > 0
-      ? Math.min(100, Math.round((state.giftsDelivered / state.giftsThrown) * 100))
-      : 0;
+  const tempoCfg = TEMPO_MODES[state.tempoKey];
+  const nextCfg = TEMPO_MODES[tempoCfg.next];
 
-  resultStars.textContent = stars;
+  resultRibbon.textContent = `${tempoCfg.label} ${tempoCfg.bpm} BPM • COMPLETE`;
+  resultGrade.textContent = grade;
+  resultGrade.dataset.grade = grade;
   resultRank.textContent = rank;
   resultSubtitle.textContent = sub;
   resultScore.textContent = state.score.toLocaleString();
   newBestTag.classList.toggle('hidden', !isNewBest);
-  statDelivered.textContent = String(state.giftsDelivered);
-  statHouses.textContent = `${state.housesLit}/${cottages.length}`;
+
+  // Special collectible mastery ribbons!
+  const tags = [];
+  if (isFullCombo) tags.push('<span class="mastery-tag fc">★ FULL COMBO</span>');
+  if (isRhythmMaster) tags.push('<span class="mastery-tag rm">✦ RHYTHM MASTER</span>');
+  resultBadges.innerHTML = tags.join('');
+  resultBadges.classList.toggle('hidden', tags.length === 0);
+
+  statPerfect.textContent = String(state.perfectHits);
+  statGreat.textContent = String(state.greatHits);
+  statSync.textContent = `${syncScore}%`;
   statCombo.textContent = `x${state.bestCombo}`;
-  statAccuracy.textContent = `${accuracy}%`;
-  resultBest.textContent = state.bestScore.toLocaleString();
+  resultBest.textContent = `${bestScore.toLocaleString()} (${tempoCfg.label})`;
+  nextTempoLabel.textContent = `Try ${nextCfg.label} (${nextCfg.bpm} BPM) →`;
 
   updateHud();
   resultOverlay.classList.remove('hidden');
 }
 
+function applyTempoSelection(tempoKey, playFeedback = false) {
+  const cfg = TEMPO_MODES[tempoKey] || TEMPO_MODES.festive;
+  state.tempoKey = cfg.id;
+  audio.setTempoMode(cfg.id);
+  tempoText.textContent = `${cfg.label} ${cfg.bpm} BPM`;
+  if (playFeedback) {
+    audio.unlock();
+    audio.playToss(false, 'PERFECT', 0);
+  }
+}
+
 function resetGame(autoStart = false) {
   resultOverlay.classList.add('hidden');
   actToast.classList.add('hidden');
+  beatJudge.classList.add('hidden');
   popupLayer.innerHTML = '';
 
   state.mode = autoStart ? 'PLAYING' : 'READY';
@@ -1835,6 +2004,10 @@ function resetGame(autoStart = false) {
   state.giftsDelivered = 0;
   state.giftsThrown = 0;
   state.housesLit = 0;
+  state.perfectHits = 0;
+  state.greatHits = 0;
+  state.goodHits = 0;
+  state.missedThrows = 0;
   state.combo = 0;
   state.bestCombo = 0;
   state.feverCharge = 0;
@@ -1844,19 +2017,20 @@ function resetGame(autoStart = false) {
   state.shakeIntensity = 0;
   state.throwCooldown = 0;
   state.throwAnim = 0;
+  state.beatHitFlash = 0;
   state.inOrbit = false;
   state.sleighPos.set(0, 10.8, 6.5);
   state.sleighYaw = 0;
   state.sleighBank = 0;
-  state.fireworkTimer = 0.5;
   state.paletteCounter = 0;
   phaseBanner.textContent = 'PINE VALLEY';
 
+  applyTempoSelection(state.tempoKey, false);
   buildVillage();
   updateHud();
 
   if (autoStart) {
-    audio.setModes({ fever: false, finale: false });
+    audio.setModes({ fever: false, finale: false, combo: 0 });
     audio.startMusic();
   }
 }
@@ -1879,7 +2053,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
   audio.unlock();
   setPointerFromClient(e.clientX, e.clientY);
-  updateAimTarget();
+  updateAimTarget(audio.getBeatState());
   triggerThrow();
 });
 
@@ -1909,7 +2083,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Space') {
     e.preventDefault();
-    updateAimTarget();
+    updateAimTarget(audio.getBeatState());
     triggerThrow();
     return;
   }
@@ -1955,7 +2129,19 @@ muteBtn.addEventListener('click', (e) => {
   toggleMuteUI();
 });
 
+tempoBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const nextKey = TEMPO_MODES[state.tempoKey].next;
+  applyTempoSelection(nextKey, true);
+});
+
 replayBtn.addEventListener('click', () => {
+  resetGame(true);
+});
+
+nextTempoBtn.addEventListener('click', () => {
+  const nextKey = TEMPO_MODES[state.tempoKey].next;
+  applyTempoSelection(nextKey, false);
   resetGame(true);
 });
 
@@ -1975,7 +2161,7 @@ window.addEventListener('orientationchange', () => window.setTimeout(handleResiz
 handleResize();
 
 // ---------------------------------------------------------------------------
-// Main Animation Loop (30Hz Planar Reflection + Painterly HDR Bloom PostFX!)
+// Main Animation Loop (Beat-Synced World + 30Hz Reflection + Painterly HDR Bloom!)
 // ---------------------------------------------------------------------------
 let lastTime = performance.now();
 let perfFrames = 0;
@@ -2016,9 +2202,14 @@ function animate(now) {
 
   if (state.feverTimer > 0) {
     state.feverTimer = Math.max(0, state.feverTimer - dt);
-    audio.setModes({ fever: state.feverTimer > 0, finale: state.act === 3 });
+    audio.setModes({ fever: state.feverTimer > 0, finale: state.act === 3, combo: state.combo });
   }
   state.feverBlend = THREE.MathUtils.lerp(state.feverBlend, state.feverTimer > 0 ? 1.0 : 0.0, dt * 4.5);
+
+  // Sample exact live musical beat state for 100% synchronized visuals & gameplay!
+  const beat = audio.getBeatState();
+  const isNewBeat = beat.beatIndex !== state.lastBeatIndex;
+  if (isNewBeat) state.lastBeatIndex = beat.beatIndex;
 
   sky.uniforms.uTime.value = state.elapsed;
   const targetAur = state.feverTimer > 0 ? 1.0 : state.act === 3 ? 0.58 : 0.0;
@@ -2026,16 +2217,17 @@ function animate(now) {
   sky.group.position.copy(state.sleighPos);
 
   applyKeyboardAim(dt);
-  updateSleighAndCamera(dt);
-  updateWarmLightPool();
-  updateWorldEntities(dt);
-  updateAimTarget();
+  updateSleighAndCamera(dt, beat, isNewBeat);
+  updateWarmLightPool(beat.beatPulse);
+  updateWorldEntities(dt, beat, isNewBeat);
+  updateAimTarget(beat);
   updateGifts(dt);
 
   const snowCx = state.sleighPos.x;
   const snowCz = state.sleighPos.z - 14;
   updateSnowLayer(snowMid, dt, snowCx, snowCz);
   updateSnowLayer(snowBokeh, dt, snowCx, state.sleighPos.z - 4);
+  updateBeatBarUI(beat);
   updateHud();
 
   const prevAimVis = aimViz.group.visible;
