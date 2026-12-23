@@ -10,69 +10,116 @@
   <div id="app">
     <canvas id="game-canvas" aria-label="Jingle Drop 3D Christmas Game"></canvas>
 
-    <!-- Minimal Top HUD (live immediately, never blocks the 3D scene) -->
+    <!-- Crafted Angled Frosted-Crystal & Holiday-Gold HUD (Live Immediately, Zero Start Screen Blocker) -->
     <header id="hud-top" class="hud-layer">
       <div class="hud-left">
-        <div class="stat-pill score-pill">
-          <span class="stat-label">SCORE</span>
-          <span id="score-value" class="stat-value">0</span>
+        <div class="hud-plate score-plate">
+          <div class="plate-inner">
+            <span class="stat-label">SCORE</span>
+            <span id="score-value" class="stat-value">0</span>
+          </div>
         </div>
-        <div class="stat-pill gifts-pill">
-          <span class="stat-icon" aria-hidden="true">🎁</span>
-          <span id="gifts-value" class="stat-value">0</span>
+        <div class="hud-plate gifts-plate">
+          <div class="plate-inner">
+            <span class="stat-icon" aria-hidden="true">🎁</span>
+            <span id="gifts-value" class="stat-value">0</span>
+          </div>
         </div>
-        <div id="combo-badge" class="combo-badge hidden">
-          <span id="combo-value">x2</span>
-          <span class="combo-label">COMBO</span>
+        <div id="combo-badge" class="hud-plate combo-plate hidden">
+          <div class="plate-inner">
+            <span id="combo-value">x2</span>
+            <span class="combo-label">CHAIN</span>
+          </div>
         </div>
       </div>
 
       <div class="hud-center">
-        <div id="phase-banner" class="phase-pill">PINE LANE</div>
-        <div class="timer-shell">
-          <div class="timer-track">
-            <div id="timer-fill" class="timer-fill"></div>
+        <div class="hud-plate phase-plate">
+          <div class="plate-inner phase-row">
+            <span id="phase-banner" class="phase-pill">PINE VALLEY</span>
+            <span class="phase-sep">•</span>
+            <span id="timer-text" class="timer-text">50s</span>
           </div>
-          <span id="timer-text" class="timer-text">45s</span>
         </div>
-        <div id="fever-shell" class="fever-shell">
-          <div class="fever-track">
+        <div class="hud-plate timer-plate">
+          <div class="plate-inner timer-inner">
+            <div class="timer-track">
+              <div id="timer-fill" class="timer-fill"></div>
+            </div>
+          </div>
+        </div>
+        <!-- 5-Crystal Overdrive Charge Gauge -->
+        <div id="fever-shell" class="fever-shell" aria-label="Santa Overdrive Charge">
+          <span class="fever-label">OVERDRIVE</span>
+          <div class="crystal-row">
+            <span class="crystal-seg" data-seg="0"></span>
+            <span class="crystal-seg" data-seg="1"></span>
+            <span class="crystal-seg" data-seg="2"></span>
+            <span class="crystal-seg" data-seg="3"></span>
+            <span class="crystal-seg" data-seg="4"></span>
+          </div>
+          <div id="fever-timer-track" class="fever-timer-track hidden">
             <div id="fever-fill" class="fever-fill"></div>
           </div>
-          <span id="fever-label" class="fever-label">FEVER</span>
         </div>
       </div>
 
       <div class="hud-right">
-        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
-          <span id="mute-icon">🔊</span>
-          <span id="mute-text">SOUND</span>
+        <button id="cam-btn" class="hud-btn" type="button" aria-label="Switch Camera" title="Switch Camera (C)">
+          <span class="btn-inner">
+            <svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 4v-11l-4 4Z"/>
+            </svg>
+            <span id="cam-text">CAM</span>
+          </span>
+        </button>
+        <button id="mute-btn" class="hud-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
+          <span class="btn-inner">
+            <svg id="mute-svg-on" class="hud-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.49 4.49 0 0 0 16.5 12ZM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/>
+            </svg>
+            <svg id="mute-svg-off" class="hud-svg hidden" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M16.5 12a4.5 4.5 0 0 0-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"/>
+            </svg>
+            <span id="mute-text">SFX</span>
+          </span>
         </button>
       </div>
     </header>
 
-    <!-- Fever Banner -->
+    <!-- Santa Overdrive Callout -->
     <div id="fever-banner" class="fever-banner hidden" aria-live="polite">
-      <span class="fever-sparkle">★</span>
-      <span>SANTA OVERDRIVE! TRIPLE GIFTS!</span>
-      <span class="fever-sparkle">★</span>
+      <div class="banner-inner">
+        <span class="fever-sparkle">★</span>
+        <span>SANTA OVERDRIVE — TRIPLE HOMING GIFTS!</span>
+        <span class="fever-sparkle">★</span>
+      </div>
     </div>
 
     <!-- Floating World Popups Layer -->
     <div id="popup-layer" class="popup-layer" aria-hidden="true"></div>
 
-    <!-- Integrated Play-on-Load Hint (auto-fades on first throw, never blocks interaction) -->
+    <!-- Integrated Play-on-Load Hint (auto-fades on first delivery, never blocks clicks) -->
     <div id="onboarding-hint" class="onboarding-hint">
       <div class="hint-badge">
         <span class="hint-dot"></span>
-        <span id="hint-text">Aim &amp; Click a Glowing Chimney to Drop a Gift!</span>
+        <span id="hint-text">Aim &amp; Click Any Glowing Chimney to Drop a Gift!</span>
       </div>
     </div>
 
-    <!-- Finale Act Toast -->
+    <!-- Compact Bottom Keycap Legend (Desktop) -->
+    <div class="control-legend" aria-hidden="true">
+      <span class="key-chip">CLICK / TAP</span><span class="key-desc">Drop Gift</span>
+      <span class="key-chip">C</span><span class="key-desc">Camera</span>
+      <span class="key-chip">M</span><span class="key-desc">Sound</span>
+    </div>
+
+    <!-- Act Transition Toast (positioned cleanly near bottom so it never covers the Grand Tree) -->
     <div id="act-toast" class="act-toast hidden" aria-live="polite">
-      <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
-      <div id="act-toast-sub" class="act-toast-sub">Light up the Grand Tree &amp; Plaza Chimneys!</div>
+      <div class="toast-inner">
+        <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
+        <div id="act-toast-sub" class="act-toast-sub">Light up the Grand Tree &amp; Plaza Chimneys!</div>
+      </div>
     </div>
 
     <!-- Clear End-of-Run Celebration Overlay -->
@@ -100,7 +147,7 @@
           </div>
           <div class="result-metric">
             <span class="metric-value" id="stat-combo">x0</span>
-            <span class="metric-label">Best Combo</span>
+            <span class="metric-label">Best Chain</span>
           </div>
           <div class="result-metric">
             <span class="metric-value" id="stat-accuracy">0%</span>
