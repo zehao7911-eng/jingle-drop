@@ -116,6 +116,12 @@ body,
 
 .score-plaque {
   border-color: rgba(255, 224, 140, 0.72);
+  transition: transform 0.14s cubic-bezier(0.2, 1.4, 0.4, 1), border-color 0.14s ease;
+}
+
+.score-plaque.bump {
+  transform: scale(1.10);
+  border-color: #fff4b8;
 }
 
 .stat-label {
@@ -497,49 +503,98 @@ body,
   overflow: hidden;
 }
 
+/* Jewel-Crafted Storybook Floating Reward Badges (Zero Backdrop-Filter, Pure GPU!) */
 .world-popup {
   position: absolute;
   left: 0;
   top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
   transform: translate(-50%, -50%);
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.04em;
   white-space: nowrap;
-  text-shadow: 0 3px 12px rgba(6, 10, 24, 0.95), 0 0 10px rgba(240, 201, 117, 0.32);
-  animation: popupRise 0.95s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+  background: rgba(12, 22, 46, 0.88);
+  border: 1.5px solid rgba(255, 224, 140, 0.55);
+  box-shadow: 0 5px 16px rgba(4, 10, 26, 0.62);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  animation: popupRise 0.92s cubic-bezier(0.18, 0.92, 0.3, 1) forwards;
 }
 
-.world-popup.gold {
-  color: #ffe285;
-  font-size: 21px;
+.world-popup .wp-pts {
+  font-size: 1.12em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-popup .wp-tag {
+  font-size: 0.82em;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  opacity: 0.96;
 }
 
 .world-popup.nice {
-  color: #82f0be;
+  color: #9bf5ce;
+  background: linear-gradient(135deg, rgba(16, 44, 48, 0.9), rgba(11, 24, 42, 0.9));
+  border-color: rgba(110, 238, 184, 0.68);
 }
 
-.world-popup.miss {
-  color: #ff9c9c;
+.world-popup.gold {
+  color: #fff0a6;
   font-size: 15px;
+  padding: 5px 13px;
+  background: linear-gradient(135deg, rgba(64, 42, 14, 0.94), rgba(26, 22, 48, 0.94));
+  border-color: rgba(255, 226, 128, 0.92);
+  box-shadow: 0 6px 20px rgba(240, 178, 52, 0.42), inset 0 1px 0 rgba(255, 248, 212, 0.38);
 }
 
 .world-popup.bell {
-  color: #fff3a6;
-  font-size: 22px;
+  color: #fff9d2;
+  font-size: 15px;
+  padding: 5px 14px;
+  background: linear-gradient(135deg, rgba(182, 36, 56, 0.94), rgba(212, 128, 28, 0.94));
+  border-color: #fff2b2;
+  box-shadow: 0 6px 22px rgba(240, 152, 42, 0.56), inset 0 1px 0 rgba(255, 250, 224, 0.42);
 }
 
 .world-popup.counter {
-  color: #84f6ff;
-  font-size: 22px;
-  text-shadow: 0 3px 14px rgba(10, 32, 64, 0.96), 0 0 14px rgba(102, 236, 255, 0.72);
+  color: #b4fbff;
+  font-size: 15px;
+  padding: 5px 13px;
+  background: linear-gradient(135deg, rgba(12, 54, 86, 0.95), rgba(14, 28, 62, 0.95));
+  border-color: rgba(120, 242, 255, 0.94);
+  box-shadow: 0 6px 22px rgba(68, 220, 255, 0.48), inset 0 1px 0 rgba(218, 252, 255, 0.35);
+}
+
+.world-popup.miss {
+  color: #ffd0d4;
+  font-size: 13px;
+  padding: 4px 11px;
+  background: linear-gradient(135deg, rgba(98, 22, 34, 0.94), rgba(46, 14, 28, 0.94));
+  border-color: rgba(255, 134, 144, 0.82);
+  animation: popupShake 0.84s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
 }
 
 @keyframes popupRise {
-  0% { opacity: 0; transform: translate(-50%, -28%) scale(0.66); }
-  18% { opacity: 1; transform: translate(-50%, -62%) scale(1.12); }
-  74% { opacity: 1; transform: translate(-50%, -118%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -155%) scale(0.92); }
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.58); }
+  16% { opacity: 1; transform: translate(-50%, -62%) scale(1.12); }
+  28% { opacity: 1; transform: translate(-50%, -74%) scale(1); }
+  78% { opacity: 1; transform: translate(-50%, -124%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -158%) scale(0.92); }
+}
+
+@keyframes popupShake {
+  0% { opacity: 0; transform: translate(-50%, -35%) scale(0.76); }
+  16% { opacity: 1; transform: translate(calc(-50% - 7px), -60%) scale(1.04); }
+  32% { opacity: 1; transform: translate(calc(-50% + 7px), -74%) scale(1); }
+  48% { opacity: 1; transform: translate(calc(-50% - 4px), -88%) scale(1); }
+  78% { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -132%) scale(0.92); }
 }
 
 /* Sleek Bottom-Center Musical Rhythm Pulse Bar (GPU-Composited, Zero Lag!) */
@@ -708,43 +763,47 @@ body,
   to { transform: scale(1.24); opacity: 1; }
 }
 
-/* Act Transition Toast */
+/* Sleek Compact Storybook Milestone & Act Ribbon (Zero Road Clutter!) */
 .act-toast {
   position: absolute;
   bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
-  width: 88%;
+  width: auto;
+  max-width: 84%;
   z-index: 14;
   text-align: center;
-  padding: 12px 18px;
-  border-radius: 16px;
-  background: linear-gradient(155deg, rgba(18, 32, 62, 0.92), rgba(26, 20, 48, 0.92));
-  border: 1.5px solid rgba(240, 201, 117, 0.8);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
+  padding: 8px 18px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(16, 28, 56, 0.94), rgba(32, 20, 52, 0.94));
+  border: 1.5px solid rgba(255, 224, 134, 0.88);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.54), 0 0 18px rgba(240, 192, 92, 0.24), inset 0 1px 0 rgba(255, 246, 212, 0.3);
   pointer-events: none;
-  animation: toastReveal 2.4s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+  animation: toastReveal 1.85s cubic-bezier(0.2, 0.94, 0.25, 1) forwards;
 }
 
 .act-toast-title {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 900;
   letter-spacing: 0.1em;
   color: var(--brass-bright);
+  text-shadow: 0 2px 10px rgba(255, 208, 92, 0.42);
 }
 
 .act-toast-sub {
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--ivory);
+  opacity: 0.94;
 }
 
 @keyframes toastReveal {
-  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.9); }
-  16% { opacity: 1; transform: translate(-50%, 0px) scale(1.02); }
-  80% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.88); }
+  14% { opacity: 1; transform: translate(-50%, 0px) scale(1.04); }
+  26% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
 }
 
 /* End-of-Run Rhythm Grade Celebration Card */
@@ -798,6 +857,16 @@ body,
   text-shadow: 0 0 26px rgba(255, 212, 102, 0.85), 0 4px 12px rgba(0, 0, 0, 0.6);
 }
 
+.result-grade.stamp {
+  animation: gradeStamp 0.55s cubic-bezier(0.18, 1.32, 0.34, 1);
+}
+
+@keyframes gradeStamp {
+  0% { opacity: 0; transform: scale(1.85) rotate(-10deg); }
+  65% { opacity: 1; transform: scale(0.94) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
 .result-grade[data-grade="A"] {
   color: #7ef0be;
   text-shadow: 0 0 22px rgba(126, 240, 190, 0.65);
@@ -835,6 +904,18 @@ body,
   background: rgba(240, 201, 117, 0.25);
   border: 1px solid rgba(255, 230, 150, 0.7);
   color: #ffebb0;
+}
+
+.mastery-tag.hoop {
+  background: rgba(255, 198, 66, 0.22);
+  border: 1px solid rgba(255, 224, 128, 0.68);
+  color: #ffeaa6;
+}
+
+.mastery-tag.counter {
+  background: rgba(68, 210, 255, 0.22);
+  border: 1px solid rgba(128, 242, 255, 0.68);
+  color: #b4f8ff;
 }
 
 .result-rank {
@@ -1105,17 +1186,21 @@ body,
     font-size: 10px;
     padding: 5px 12px;
   }
-  .fever-banner {
+  .fever-banner,
+  .supernova-banner {
     top: calc(130px + env(safe-area-inset-top, 0px));
     font-size: 10px;
     padding: 5px 13px;
   }
   .world-popup {
-    font-size: 15px;
+    font-size: 12.5px;
+    padding: 3px 9px;
   }
   .world-popup.gold,
-  .world-popup.bell {
-    font-size: 17px;
+  .world-popup.bell,
+  .world-popup.counter {
+    font-size: 13.5px;
+    padding: 4px 11px;
   }
 }
 
