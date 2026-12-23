@@ -1,15 +1,15 @@
 # Jingle Drop — 3D Christmas Gift Dash
 
-A fast-paced, joyful 3D Christmas Day interactive mini-game built with Three.js and procedural Web Audio.
+A rich, fast-paced 3D Christmas Day interactive mini-game built with Three.js, procedural PBR textures, custom HDR dual-scale Bloom post-processing, and Web Audio synthesis.
 
-## How to Play
-- **Aim & Drop:** Move your mouse or tap/drag anywhere on the 3D snowy village to aim Santa's parabolic gift arc, then **click or tap** (or press `Space`) to launch wrapped presents into glowing chimneys.
-- **Wake Up the Village:** Every delivery bounces the cottage to life with warm amber windows, twinkling eave fairy lights, confetti bursts, and a cheering yard snowman!
-- **Watch for Surprises:** Hit **Golden VIP Chalets** for bonus points, time your drops past **Sneaky Chimney Lids**, peg **Floating Jingle Bells** for chain-reaction gift showers, and build a **5x Combo** to ignite **Santa Overdrive (Triple Gifts!)**.
-- **Starlight Finale:** Circle the Grand Town Square in the final stretch to light up all 5 tiers of the colossal Christmas Tree and launch sky-high 3D fireworks!
-- **Controls:** Mouse / Touch · Keyboard (`WASD`/Arrows + `Space`) · `M` Mute/Unmute · `R` Replay.
+## Highlights
+- **Cinematic 3D Alpine Valley:** Glide along a winding S-curve frosted cobblestone boulevard beneath overhead glowing garland archways, warm volumetric candy-cane lanterns, reflective cracked-ice ponds, sculpted snow-capped mountains, glowing crystal spires, and dancing Aurora Borealis.
+- **Handcrafted PBR Craft & HDR Bloom:** Procedural paired Albedo, Bump, and Roughness textures across snow, cobblestone, ice, timber/brick cottages, roof shingles, snowy pines, and patterned gift wraps, enhanced with a Twilight Aurora environment map and custom multi-pass HDR Bloom.
+- **Expressive Gameplay & Finale:** Guide Santa's sculpted 4-reindeer sleigh across 3 brisk acts (*Pine Valley* → *Frostbridge Market* → *Starlight Finale*), wake up cottages with warm glowing windows & cheering snowmen, time drops past sneaky chimney lids, trigger chain-reaction Golden Bells, ignite **Santa Overdrive (Triple Homing Gifts + Speed Lines)**, and light up the 6-tier Grand Christmas Tree with sky-high 3D fireworks!
+- **Controls:** Mouse / Touch (`Click` or `Tap` to drop gifts) · `C` Switch Camera (`CAM` / `WIDE`) · `M` Mute/Unmute · `WASD`/Arrows + `Space` · `R` Replay.
 
-## Tech Stack
-- Three.js (ES Modules, self-hosted in `vendor/three.module.min.js`)
-- Custom GLSL Aurora Borealis & Twilight Starfield sky shader
-- Procedural Web Audio API festive music-box & sleigh-bell sound engine (zero external audio dependencies)
+## Self-Hosted Zero-CDN Stack
+- Three.js r170 (`vendor/three.module.min.js`)
+- Procedural PBR Texture & PMREM EnvMap Studio (`js/textures.js`)
+- Custom HDR Multi-Pass Bloom & Speed-Lines Compositor (`js/postfx.js`)
+- Procedural Web Audio Festive Music Box & Sleigh Bell Engine (`js/audio.js`)
