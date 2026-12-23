@@ -4,6 +4,7 @@ import { getTexturePack, createTwilightEnvMap } from './textures.js';
 import { CinematicPostFX, supportsHalfFloatFBO } from './postfx.js';
 import { PlanarReflector } from './reflector.js';
 import {
+  applyPainterlySnowShader,
   createSkyDome,
   createAlpineHorizon,
   createSleighRig,
@@ -177,10 +178,11 @@ scene.environment = createTwilightEnvMap(renderer);
 
 const camera = new THREE.PerspectiveCamera(61, initRect.width / initRect.height, 0.5, 680);
 
-const hemiLight = new THREE.HemisphereLight(0x7c9ed6, 0x262540, 0.82);
+// Deepened Painterly Warm-vs-Cool Nordic Twilight Lighting (Velvety Indigo Shadows -> Radiant Golden Lanterns!)
+const hemiLight = new THREE.HemisphereLight(0x6e90cc, 0x22203a, 0.74);
 scene.add(hemiLight);
 
-const moonDirLight = new THREE.DirectionalLight(0xc8deff, 1.15);
+const moonDirLight = new THREE.DirectionalLight(0xc6deff, 1.18);
 moonDirLight.position.set(34, 62, 28);
 moonDirLight.castShadow = true;
 const shadowRes = IS_MOBILE ? 512 : 1024;
@@ -195,14 +197,14 @@ moonDirLight.shadow.bias = -0.0005;
 scene.add(moonDirLight);
 scene.add(moonDirLight.target);
 
-const warmRimLight = new THREE.DirectionalLight(0xffbc78, 0.34);
+const warmRimLight = new THREE.DirectionalLight(0xffb468, 0.40);
 warmRimLight.position.set(-28, 22, -45);
 scene.add(warmRimLight);
 
 const WARM_POOL_SIZE = 3;
 const warmLightPool = [];
 for (let i = 0; i < WARM_POOL_SIZE; i++) {
-  const pl = new THREE.PointLight(0xffa448, 0, 24, 1.5);
+  const pl = new THREE.PointLight(0xff9c38, 0, 26, 1.45);
   scene.add(pl);
   warmLightPool.push(pl);
 }
@@ -252,16 +254,19 @@ function buildTerrain() {
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
   groundGeo.computeVertexNormals();
 
-  const groundMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    map: texPack.snow.map,
-    normalMap: texPack.snow.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: texPack.snow.roughnessMap,
-    roughness: 0.80,
-    metalness: 0.03
-  });
+  const groundMat = applyPainterlySnowShader(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texPack.snow.map,
+      normalMap: texPack.snow.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: texPack.snow.roughnessMap,
+      roughness: 0.80,
+      metalness: 0.03
+    }),
+    { glintStrength: 0.42, rimStrength: 0.20 }
+  );
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, 0, -135);
@@ -269,7 +274,7 @@ function buildTerrain() {
   terrainGroup.add(ground);
 
   const roadSegs = 128;
-  const roadHalfW = 4.45;
+  const roadHalfW = 4.95;
   const roadVerts = [];
   const roadUvs = [];
   const roadIdx = [];
@@ -302,6 +307,7 @@ function buildTerrain() {
 
   const roadMat = reflector.createReflectiveRoadMaterial(texPack.road);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+  roadMesh.renderOrder = 1;
   terrainGroup.add(roadMesh);
   reflector.registerMesh(roadMesh);
 
@@ -1398,12 +1404,12 @@ function deliverToCottage(cottage, { isBonus = false, timing = null } = {}) {
 
   cottage.windowMat.map = texPack.windows.lit;
   cottage.windowMat.emissiveMap = texPack.windows.lit;
-  cottage.windowMat.emissive.setHex(0xffb446);
-  cottage.windowMat.emissiveIntensity = 2.1;
-  cottage.porchGlow.material.opacity = 0.62;
+  cottage.windowMat.emissive.setHex(0xffbe48);
+  cottage.windowMat.emissiveIntensity = 2.65;
+  cottage.porchGlow.material.opacity = 0.74;
   if (cottage.hearthSplash) {
     cottage.hearthSplash.visible = true;
-    cottage.hearthSplashMat.opacity = 0.56;
+    cottage.hearthSplashMat.opacity = 0.68;
   }
   cottage.fairyLitGroup.visible = true;
   cottage.snowman.group.visible = true;
@@ -1954,12 +1960,23 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
     sleigh.throwArmPivot.rotation.x = THREE.MathUtils.lerp(sleigh.throwArmPivot.rotation.x, 0, dt * 10);
   }
 
-  // Update silky continuous 3D sleigh runner ribbon trails!
+  // Update silky continuous 3D sleigh runner ribbon trails + delicate frosty reindeer breath puffs!
   sleigh.root.updateMatrixWorld(true);
   const leftTip = tmpV1.set(-0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld);
   const rightTip = tmpV2.set(0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld);
   ribbonLeft.update(leftTip, state.feverBlend, beat.beatPulse);
   ribbonRight.update(rightTip, state.feverBlend, beat.beatPulse);
+
+  if (isNewBeat && beat.beatIndex % 2 === 0) {
+    [-1.18, 1.18].forEach((dx) => {
+      const muzzleWorld = new THREE.Vector3(dx, 1.32, -8.25).applyMatrix4(sleigh.root.matrixWorld);
+      spawnSpriteParticle(
+        muzzleWorld,
+        new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.85, 1.4),
+        { color: 0xe6f0ff, scale: 0.68, life: 0.48, gravity: -0.6, sprite: texPack.bokehSnowSprite }
+      );
+    });
+  }
 
   state.trailTimer -= dt;
   if (state.trailTimer <= 0 || isNewBeat) {
