@@ -17,15 +17,83 @@ export { mergeGroupByMaterial };
 
 let MATS = null;
 
+// Painterly Feature-Film Snow Shader Injection (Tiny Glade / Frozen / Klaus snow feel!):
+// Adds view-dependent diamond frost micro-glints, velvety cool-periwinkle shadow fill,
+// and powdery moonlit subsurface rim scatter without breaking shadows or mobile WebGL!
+export function applyPainterlySnowShader(mat, { glintStrength = 0.34, rimStrength = 0.24 } = {}) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlintStr = { value: glintStrength };
+    shader.uniforms.uRimStr = { value: rimStrength };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vSnowWorldPos;
+         varying vec3 vSnowWorldNormal;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 swp = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           swp = instanceMatrix * swp;
+         #endif
+         swp = modelMatrix * swp;
+         vSnowWorldPos = swp.xyz;
+         vec3 swn = objectNormal;
+         #ifdef USE_INSTANCING
+           swn = mat3(instanceMatrix) * swn;
+         #endif
+         vSnowWorldNormal = normalize(mat3(modelMatrix) * swn);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uGlintStr;
+         uniform float uRimStr;
+         varying vec3 vSnowWorldPos;
+         varying vec3 vSnowWorldNormal;
+         float snowHash(vec3 p) {
+           p = fract(p * 0.3183099 + 0.1);
+           p *= 17.0;
+           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+         }`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 sN = normalize(vSnowWorldNormal);
+         vec3 sV = normalize(cameraPosition - vSnowWorldPos);
+         // Velvety moonlit subsurface rim glow along curved snowdrifts & snow pillows
+         float sFresnel = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 2.8);
+         float upMask = smoothstep(-0.1, 0.85, sN.y);
+         gl_FragColor.rgb += vec3(0.68, 0.78, 1.0) * sFresnel * upMask * uRimStr;
+
+         // Crisp view-dependent diamond snow-crystal micro-glints catching moonlight & lanterns!
+         vec3 glintCell = floor(vSnowWorldPos * 5.2 + sV * 2.4);
+         float gRand = snowHash(glintCell);
+         float glint = step(0.982, gRand) * upMask * smoothstep(90.0, 12.0, length(cameraPosition - vSnowWorldPos));
+         gl_FragColor.rgb += vec3(1.15, 1.12, 1.02) * glint * uGlintStr;
+
+         // Soft velvety periwinkle tint in deep snow shadows (zero muddy grey!)
+         float lumS = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+         gl_FragColor.rgb = mix(gl_FragColor.rgb * vec3(0.90, 0.94, 1.12), gl_FragColor.rgb, smoothstep(0.08, 0.45, lumS));
+         #include <dithering_fragment>`
+      );
+  };
+  mat.customProgramCacheKey = () => `painterly_snow_${glintStrength}_${rimStrength}`;
+  return mat;
+}
+
 function getMats() {
   if (MATS) return MATS;
   const tex = getTexturePack();
 
-  MATS = {
-    sleighFiligreeTex: tex.sleighFiligree,
-    saddleBlanketTex: tex.saddleBlanket,
-    snow: new THREE.MeshStandardMaterial({
-      color: 0xeaf0fc,
+  const snowMat = applyPainterlySnowShader(
+    new THREE.MeshStandardMaterial({
+      color: 0xeef3fc,
       map: tex.snow.map,
       normalMap: tex.snow.normalMap,
       normalScale: new THREE.Vector2(0.48, 0.48),
@@ -33,19 +101,43 @@ function getMats() {
       roughness: 0.78,
       metalness: 0.03
     }),
-    snowSoft: new THREE.MeshStandardMaterial({
-      color: 0xedf2fc,
+    { glintStrength: 0.36, rimStrength: 0.24 }
+  );
+
+  const snowSoftMat = applyPainterlySnowShader(
+    new THREE.MeshStandardMaterial({
+      color: 0xf0f4fc,
       roughness: 0.80,
       metalness: 0.02
     }),
-    snowVertex: new THREE.MeshStandardMaterial({
+    { glintStrength: 0.28, rimStrength: 0.26 }
+  );
+
+  const snowVertexMat = applyPainterlySnowShader(
+    new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.82,
       metalness: 0.02
     }),
+    { glintStrength: 0.26, rimStrength: 0.26 }
+  );
+
+  MATS = {
+    sleighFiligreePack: tex.sleighFiligree,
+    reindeerFurPack: tex.reindeerFur,
+    shearlingFurPack: tex.shearlingFur,
+    velvetQuiltPack: tex.velvetQuilt,
+    saddleBlanketTex: tex.saddleBlanket,
+    balloonCanvasTex: tex.balloonCanvas,
+    snow: snowMat,
+    snowSoft: snowSoftMat,
+    snowVertex: snowVertexMat,
     pineVertex: new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.86,
+      map: tex.pineNeedle.map,
+      normalMap: tex.pineNeedle.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.88,
       metalness: 0.02
     }),
     boulderVertex: new THREE.MeshStandardMaterial({
@@ -188,10 +280,10 @@ function getMats() {
         })
     ),
     warmLantern: new THREE.MeshStandardMaterial({
-      color: 0xfff5d6,
-      emissive: 0xffa638,
-      emissiveIntensity: 2.05, // Warm honey candlelight — crisp halo, zero whiteout!
-      roughness: 0.18
+      color: 0xfff6d8,
+      emissive: 0xffa838,
+      emissiveIntensity: 2.38, // Rich glowing honey-amber candlelight!
+      roughness: 0.16
     }),
     icicle: new THREE.MeshStandardMaterial({
       color: 0xd6ecff,
@@ -257,15 +349,16 @@ function createContactAO(rx, rz = rx, opacity = 1.0) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Painterly Nordic Twilight Sky Dome + Soft Aurora Veil + Winter Moon
+// 1. Painterly Nordic Twilight Sky Dome + Silky Multi-Curtain Aurora + Illustrated Winter Moon!
 // ---------------------------------------------------------------------------
 export function createSkyDome() {
+  const tex = getTexturePack();
   const skyUniforms = {
     uTime: { value: 0 },
     uFever: { value: 0 }
   };
 
-  const skyGeo = new THREE.SphereGeometry(520, 40, 28);
+  const skyGeo = new THREE.SphereGeometry(520, 44, 30);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -292,48 +385,52 @@ export function createSkyDome() {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, 0.0, 1.0);
 
-        // Velvety storybook twilight sky (warm rose-indigo dusk band -> deep royal midnight zenith!)
-        vec3 horizon = vec3(0.055, 0.075, 0.165);
-        vec3 midSky = vec3(0.018, 0.036, 0.098);
-        vec3 zenith = vec3(0.006, 0.013, 0.042);
+        // Deep velvety Nordic storybook midnight sky with warm winter twilight glow at horizon!
+        vec3 horizon = vec3(0.048, 0.062, 0.152);
+        vec3 midSky = vec3(0.010, 0.024, 0.080);
+        vec3 zenith = vec3(0.0025, 0.007, 0.028);
         vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.24, h));
         col = mix(col, zenith, smoothstep(0.18, 0.72, h));
 
-        // Subtle warm rose-gold winter dusk breath along the distant alpine horizon!
-        float duskBand = exp(-pow((dir.y - 0.055) * 11.5, 2.0));
-        col += vec3(0.16, 0.095, 0.13) * duskBand * 0.72;
+        // Subtle luminous winter twilight rose-gold glow hugging the alpine horizon
+        float duskBand = exp(-pow((dir.y - 0.06) * 11.0, 2.0));
+        col += vec3(0.16, 0.085, 0.14) * duskBand * 0.78;
 
-        // Silky painterly Northern Lights ribbons (emerald-teal, pale gold & soft violet!)
-        float ribbonA = sin(dir.x * 4.8 + uTime * 0.36 + sin(dir.z * 3.2 + uTime * 0.22));
-        float ribbonB = cos(dir.x * 7.6 - uTime * 0.48 + dir.z * 3.8);
-        float rays = pow(0.5 + 0.5 * sin(dir.x * 34.0 + ribbonA * 2.8 + uTime * 0.85), 2.4);
+        // Silky Multi-Curtain Northern Lights shimmering crisply against velvet midnight!
+        float wave1 = sin(dir.x * 5.2 + uTime * 0.38 + sin(dir.z * 3.4 + uTime * 0.24));
+        float wave2 = cos(dir.x * 8.4 - uTime * 0.45 + dir.z * 4.1);
+        float curtainFolds = pow(0.5 + 0.5 * sin(dir.x * 38.0 + wave1 * 3.2 + uTime * 0.9), 2.4);
+        float fineShimmer = pow(0.5 + 0.5 * sin(dir.x * 74.0 - uTime * 1.4 + wave2 * 2.5), 3.0);
 
-        float bandA = exp(-pow((dir.y - 0.23 - 0.045 * ribbonA) * 8.5, 2.0));
-        float bandB = exp(-pow((dir.y - 0.34 + 0.036 * ribbonB) * 10.5, 2.0));
+        float ribA = exp(-pow((dir.y - 0.21 - 0.042 * wave1) * 8.6, 2.0));
+        float ribB = exp(-pow((dir.y - 0.31 + 0.035 * wave2) * 10.0, 2.0));
+        float vertStreak = smoothstep(0.11, 0.23, dir.y) * smoothstep(0.54, 0.23, dir.y);
 
-        vec3 aurTeal = mix(vec3(0.06, 0.68, 0.50), vec3(0.18, 0.54, 0.84), 0.5 + 0.5 * ribbonA);
-        vec3 aurGold = vec3(0.78, 0.44, 0.52);
-        vec3 aurCol = mix(aurTeal, aurGold, 0.22 + 0.45 * uFever);
+        vec3 aurEmerald = mix(vec3(0.04, 0.82, 0.58), vec3(0.10, 0.56, 0.96), 0.5 + 0.5 * wave1);
+        vec3 aurViolet = vec3(0.72, 0.28, 0.68);
+        vec3 aurCol = mix(aurEmerald, aurViolet, clamp((dir.y - 0.20) * 3.2 + uFever * 0.28, 0.0, 0.82));
 
-        float aurMask = (bandA * (0.42 + 0.78 * rays) + bandB * 0.40)
-                        * smoothstep(0.08, 0.18, dir.y);
-        col += aurCol * aurMask * (0.58 + 0.48 * uFever);
+        float aurMask = (ribA * (0.42 + 0.88 * curtainFolds) + ribB * (0.34 + 0.54 * fineShimmer)) * vertStreak;
+        col += aurCol * aurMask * (0.64 + 0.34 * uFever);
 
-        // Soft drifting painted twilight wisps
-        float cloudWave = sin(dir.x * 9.0 + uTime * 0.04) * cos(dir.z * 7.0 - dir.x * 4.0);
-        float cloudBand = exp(-pow((dir.y - 0.14 - cloudWave * 0.018) * 16.0, 2.0));
-        col += vec3(0.06, 0.075, 0.12) * cloudBand * smoothstep(-0.2, 0.8, cloudWave);
+        // Silver-rimmed painterly twilight cloud wisps catching moonlight!
+        float c1 = sin(dir.x * 7.5 + uTime * 0.035) * cos(dir.z * 5.5 - dir.x * 3.5);
+        float c2 = sin(dir.x * 15.0 - uTime * 0.05 + dir.z * 8.0) * 0.45;
+        float cloudShape = smoothstep(0.22, 0.86, c1 + c2);
+        float cloudBelt = exp(-pow((dir.y - 0.135) * 15.0, 2.0));
+        col += vec3(0.08, 0.10, 0.17) * cloudShape * cloudBelt;
 
-        // Pinpoint twinkling winter starfield
-        vec2 starUv = dir.xz / max(dir.y + 0.42, 0.22) * 46.0;
+        // Crisp multi-brightness twinkling starfield
+        vec2 starUv = dir.xz / max(dir.y + 0.42, 0.22) * 48.0;
         vec2 starCell = floor(starUv);
         vec2 starFrac = fract(starUv) - 0.5;
         float sVal = hash(starCell);
-        if (sVal > 0.90 && dir.y > 0.08) {
+        if (sVal > 0.895 && dir.y > 0.08) {
           float dStar = length(starFrac);
-          float dotGlow = smoothstep(0.18, 0.014, dStar);
-          float twinkle = 0.55 + 0.45 * sin(uTime * 3.4 + sVal * 95.0);
-          col += vec3(1.25, 1.18, 1.02) * dotGlow * twinkle * smoothstep(0.08, 0.18, dir.y);
+          float dotGlow = smoothstep(0.19, 0.014, dStar);
+          float twinkle = 0.52 + 0.48 * sin(uTime * 3.6 + sVal * 95.0);
+          vec3 starCol = sVal > 0.96 ? vec3(1.35, 1.18, 0.95) : vec3(1.15, 1.24, 1.38);
+          col += starCol * dotGlow * twinkle * smoothstep(0.08, 0.18, dir.y);
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -345,149 +442,195 @@ export function createSkyDome() {
   const group = new THREE.Group();
   group.add(dome);
 
-  // Luminous Painterly Winter Moon crowning the upper portrait composition!
+  // Illustrated Cratered Full Winter Moon positioned cleanly in the upper-right sky pocket!
   const moonGroup = new THREE.Group();
   const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(12.5, 28, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false })
+    new THREE.SphereGeometry(13.6, 28, 28),
+    new THREE.MeshBasicMaterial({ map: tex.moonMap, color: 0xfff8e6, fog: false })
   );
-  const haloInner = new THREE.Mesh(
-    new THREE.SphereGeometry(22, 24, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xffd89c,
+  moonMesh.rotation.y = -0.6;
+  const moonHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: tex.warmGlowSprite,
+      color: 0xffdfaa,
       transparent: true,
-      opacity: 0.20,
+      opacity: 0.40,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false
     })
   );
-  const haloOuter = new THREE.Mesh(
-    new THREE.SphereGeometry(36, 24, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0x8eaee6,
+  moonHalo.scale.set(60, 60, 1);
+  const moonMist = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: tex.cyanGlowSprite,
+      color: 0x8eb0ee,
       transparent: true,
-      opacity: 0.10,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false
     })
   );
-  moonGroup.add(moonMesh, haloInner, haloOuter);
-  // Framed cleanly below the top portrait HUD and right above the snowy Alpine peaks!
-  moonGroup.position.set(28, 74, -310);
+  moonMist.scale.set(104, 104, 1);
+  moonGroup.add(moonMesh, moonHalo, moonMist);
+  moonGroup.position.set(70, 66, -310);
   group.add(moonGroup);
 
   return { group, uniforms: skyUniforms, moonGroup };
 }
 
 // ---------------------------------------------------------------------------
-// 2. 2-Layer Smooth Painterly Alpine Mountain Panorama (ZERO Black Triangles, ZERO Cyan Sticks!)
+// 2. Sculpted Craggy Moonlit Alpine Panorama with Custom Glacial-Ridge & Valley-Mist Shader!
+//    (ZERO flat paper silhouettes — real snow couloirs, moonlit silver crests & misty foothills!)
 // ---------------------------------------------------------------------------
 export function createAlpineHorizon(centerZ = -135) {
   const group = new THREE.Group();
 
-  const buildMountainRing = ({
+  const buildAlpineLayer = ({
     radiusTop,
     radiusBot,
     baseHeight,
     peakAmp,
     stretchZ,
     seed,
-    baseColHex,
-    midColHex,
-    snowColHex,
-    snowStart,
-    fogEnabled
+    rockCol,
+    snowCol,
+    mistCol,
+    snowLine,
+    mistHeight
   }) => {
-    const radialSegs = 112;
-    const heightSegs = 12;
+    const radialSegs = 128;
+    const heightSegs = 16;
     const geo = new THREE.CylinderGeometry(radiusTop, radiusBot, 1, radialSegs, heightSegs, true);
     const pos = geo.attributes.position;
-    const colors = [];
-
-    const cBase = new THREE.Color(baseColHex);
-    const cMid = new THREE.Color(midColHex);
-    const cSnow = new THREE.Color(snowColHex);
-    const tmp = new THREE.Color();
+    const uAttr = new Float32Array(pos.count);
 
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const vz = pos.getZ(i);
-      const u = vy + 0.5;
+      const u = vy + 0.5; // 0 base -> 1 summit crest
+      uAttr[i] = u;
       const ang = Math.atan2(vz, vx);
 
-      // Graceful organic alpine ridgeline (smooth multi-octave mountain silhouettes!)
-      const w1 = 0.5 + 0.5 * Math.sin(ang * 4.0 + seed);
-      const w2 = 1.0 - Math.abs(Math.sin(ang * 7.0 - seed * 1.4));
-      const w3 = 0.5 + 0.5 * Math.cos(ang * 13.0 + seed * 2.1);
-      const w4 = 0.5 + 0.5 * Math.sin(ang * 23.0 - seed * 0.7);
-      const summitH = baseHeight + peakAmp * (w1 * 0.42 + w2 * 0.36 + w3 * 0.15 + w4 * 0.07);
+      // Sharp sculptural alpine peaks + secondary rocky arêtes!
+      const w1 = 1.0 - Math.abs(Math.sin(ang * 3.5 + seed));
+      const w2 = 1.0 - Math.abs(Math.sin(ang * 7.5 - seed * 1.4));
+      const w3 = 0.5 + 0.5 * Math.cos(ang * 15.0 + seed * 2.1);
+      const w4 = 0.5 + 0.5 * Math.sin(ang * 27.0 - seed * 0.7);
+      const summitH = baseHeight + peakAmp * (w1 * 0.44 + w2 * 0.34 + w3 * 0.15 + w4 * 0.07);
 
-      // Soft sculpted mountain spur ribs flowing down toward the valley floor
-      const spur = 1.0 + Math.sin(ang * 11.0 + u * 3.2 + seed) * 0.045 * (1.0 - u * 0.35);
+      // Dramatic sculptural ridge spurs & glacial valleys running down the mountain flanks
+      const spur = 1.0 + Math.sin(ang * 15.0 + u * 2.4 + seed) * 0.075 * (1.0 - u * 0.25);
       pos.setXYZ(i, vx * spur, -8 + u * summitH, vz * spur * stretchZ);
-
-      // Crisp moonlit snowfields draping upper Alpine slopes & peaks!
-      const localSnow = snowStart + Math.sin(ang * 9.0 + seed) * 0.09;
-      if (u < 0.24) {
-        tmp.lerpColors(cBase, cMid, u / 0.24);
-      } else if (u < localSnow) {
-        tmp.lerpColors(cMid, cSnow, ((u - 0.24) / Math.max(0.05, localSnow - 0.24)) * 0.22);
-      } else {
-        const s = THREE.MathUtils.clamp((u - localSnow) / 0.18, 0, 1);
-        tmp.lerpColors(cMid, cSnow, 0.22 + s * 0.78);
-      }
-      colors.push(tmp.r, tmp.g, tmp.b);
     }
 
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('aHeightU', new THREE.BufferAttribute(uAttr, 1));
     geo.computeVertexNormals();
 
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        side: THREE.BackSide,
-        roughness: 0.92,
-        metalness: 0.02,
-        fog: fogEnabled
-      })
-    );
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      fog: false,
+      uniforms: {
+        uRockCol: { value: new THREE.Color(rockCol) },
+        uSnowCol: { value: new THREE.Color(snowCol) },
+        uMistCol: { value: new THREE.Color(mistCol) },
+        uSnowLine: { value: snowLine },
+        uMistHeight: { value: mistHeight }
+      },
+      vertexShader: /* glsl */ `
+        attribute float aHeightU;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying float vU;
+        void main() {
+          vU = aHeightU;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * (-normal));
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uRockCol;
+        uniform vec3 uSnowCol;
+        uniform vec3 uMistCol;
+        uniform float uSnowLine;
+        uniform float uMistHeight;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        varying float vU;
+
+        void main() {
+          vec3 N = normalize(vNormalW);
+          // Moonlit silver-cream directional key from upper-right!
+          vec3 moonL = normalize(vec3(0.58, 0.68, -0.45));
+          float ndl = max(dot(N, moonL), 0.0);
+
+          // Dramatic Matterhorn-style rocky crag facets vs moonlit glacial snow ridges & couloirs!
+          float ridgeWave = sin(vWorldPos.x * 0.065 + vWorldPos.y * 0.08) * 0.45
+                          + cos(vWorldPos.x * 0.14 - vWorldPos.z * 0.09 + vWorldPos.y * 0.15) * 0.35
+                          + sin(vWorldPos.x * 0.27 + vWorldPos.y * 0.22) * 0.20;
+          float facetLight = smoothstep(0.16, 0.66, ndl + ridgeWave * 0.32);
+
+          // Snow collects richly on sunlit ridges, couloirs & summit crests, leaving dramatic shadowed indigo cliffs!
+          float summitCap = smoothstep(uSnowLine, uSnowLine + 0.26, vU + ridgeWave * 0.14);
+          float snowMask = clamp(summitCap * (0.28 + 0.72 * facetLight) + smoothstep(0.84, 0.98, vU) * 0.65, 0.0, 1.0);
+
+          vec3 rockLit = uRockCol * (0.48 + 0.75 * ndl);
+          vec3 snowLit = uSnowCol * (0.42 + 0.72 * ndl);
+          vec3 col = mix(rockLit, snowLit, snowMask);
+
+          // Crisp silvery-champagne moonlight rim glow hugging the top jagged alpine crests!
+          float crestRim = smoothstep(0.82, 0.995, vU) * (0.30 + 0.70 * ndl);
+          col += vec3(0.42, 0.50, 0.68) * crestRim * 0.48;
+
+          // Dreamy luminous twilight valley mist pooling softly around the mountain bases!
+          float mist = 1.0 - smoothstep(0.0, uMistHeight, vU);
+          col = mix(col, uMistCol, mist * 0.85);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(0, 0, centerZ);
     return mesh;
   };
 
-  // Near snowy pine-shadow foothills (compact silhouette so aurora & Moon shine majestically above!)
+  // Near sculpted misty foothills (deep cobalt-indigo granite cliffs + crisp moonlit snow spurs!)
   group.add(
-    buildMountainRing({
+    buildAlpineLayer({
       radiusTop: 158,
       radiusBot: 186,
       baseHeight: 16,
       peakAmp: 34,
       stretchZ: 1.42,
-      seed: 0.5,
-      baseColHex: 0x162442,
-      midColHex: 0x324872,
-      snowColHex: 0xd4e2fa,
-      snowStart: 0.34,
-      fogEnabled: true
+      seed: 0.6,
+      rockCol: 0x0e1936,
+      snowCol: 0x7c96c6,
+      mistCol: 0x162447,
+      snowLine: 0.54,
+      mistHeight: 0.44
     })
   );
 
-  // Far towering moonlit Alpine glacier peaks peeking softly above the nearer ridge!
+  // Towering far glacial Alps rising dramatically into the midnight aurora & Moon!
   group.add(
-    buildMountainRing({
+    buildAlpineLayer({
       radiusTop: 235,
       radiusBot: 265,
-      baseHeight: 38,
-      peakAmp: 46,
+      baseHeight: 40,
+      peakAmp: 52,
       stretchZ: 1.38,
       seed: 2.35,
-      baseColHex: 0x182648,
-      midColHex: 0x334974,
-      snowColHex: 0xd0dff7,
-      snowStart: 0.38,
-      fogEnabled: false
+      rockCol: 0x142248,
+      snowCol: 0xb6ccf0,
+      mistCol: 0x1d2b52,
+      snowLine: 0.52,
+      mistHeight: 0.46
     })
   );
 
@@ -1067,15 +1210,23 @@ export function createCottage({
   const pHalo = createGlowSprite('warm', 1.75, 0.44);
   pHalo.position.copy(pBulb.position);
 
-  porchGroup.add(step1, step2, porchRoof, door, doorArch, wreath, wreathBow, pCap, pBulb, pHalo);
+  // Cozy festive evergreen garland draped gracefully across the porch beam!
+  const pgPts = [
+    new THREE.Vector3(-1.02, 2.32, 1.18),
+    new THREE.Vector3(0.0, 2.08, 1.24),
+    new THREE.Vector3(1.02, 2.32, 1.18)
+  ];
+  const porchGarland = new THREE.Mesh(createLoftedTube(pgPts, () => 0.085, 8, 5), m.emeraldVelvet);
+
+  porchGroup.add(step1, step2, porchRoof, door, doorArch, wreath, wreathBow, pCap, pBulb, pHalo, porchGarland);
   bodyGroup.add(porchGroup);
 
-  // 6. Recessed Glowing Storybook Windows (Switch seamlessly on gift delivery!)
+  // 6. Recessed Glowing Storybook Windows (Cozy Candlelit Eve -> Radiant Golden Hearth on delivery!)
   const windowMat = new THREE.MeshStandardMaterial({
     map: tex.windows.sleeping,
-    emissive: 0x263f6e,
+    emissive: 0xa45e28,
     emissiveMap: tex.windows.sleeping,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.78,
     roughness: 0.22
   });
 
@@ -1129,7 +1280,7 @@ export function createCottage({
   });
   bodyGroup.add(fairyLitGroup);
 
-  const porchGlow = createGlowSprite('warm', 6.4, 0.14);
+  const porchGlow = createGlowSprite('warm', 6.8, 0.28);
   porchGlow.position.set(0, 2.3, d * 0.5 + 1.25);
   bodyGroup.add(porchGlow);
 
@@ -1584,7 +1735,7 @@ export function createFloatingBell(id, x, y, z) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
 
-  // Sculpted hot-air balloon envelope via LatheGeometry + gilded meridian ribs!
+  // Heirloom Victorian Striped Crimson, Cream & Gold-Star Hot-Air Balloon Envelope!
   const envProf = [
     new THREE.Vector2(0.36, 0.0),
     new THREE.Vector2(0.86, 0.68),
@@ -1593,17 +1744,34 @@ export function createFloatingBell(id, x, y, z) {
     new THREE.Vector2(0.76, 2.74),
     new THREE.Vector2(0.0, 2.90)
   ];
-  const envelope = new THREE.Mesh(new THREE.LatheGeometry(envProf, 16), m.redLacquer);
+  if (!m.balloonMat) {
+    m.balloonMat = new THREE.MeshStandardMaterial({
+      map: m.balloonCanvasTex,
+      roughness: 0.48,
+      metalness: 0.08
+    });
+  }
+  const envelope = new THREE.Mesh(new THREE.LatheGeometry(envProf, 18), m.balloonMat);
   envelope.position.y = 0.85;
-  const eqBand = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.10, 8, 22), m.gold);
+  const eqBand = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.085, 8, 22), m.gold);
   eqBand.rotation.x = Math.PI / 2;
   eqBand.position.y = 2.48;
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 6, 14), m.gold);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 0.86;
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), m.gold);
-  cord.position.y = 0.42;
-  group.add(envelope, eqBand, collar, cord);
+  const topFinial = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), m.gold);
+  topFinial.position.y = 3.82;
+  group.add(envelope, eqBand, collar, topFinial);
+
+  // 4 slender golden brass rigging cords suspending the fluted jingle bell!
+  for (let r = 0; r < 4; r++) {
+    const a = (r / 4) * Math.PI * 2 + Math.PI / 4;
+    const cordPts = [
+      new THREE.Vector3(Math.cos(a) * 0.40, 0.86, Math.sin(a) * 0.40),
+      new THREE.Vector3(Math.cos(a) * 0.16, 0.35, Math.sin(a) * 0.16)
+    ];
+    group.add(new THREE.Mesh(createLoftedTube(cordPts, () => 0.024, 3, 5), m.gold));
+  }
 
   // Fluted sculpted golden Christmas Bell!
   const bellMat = new THREE.MeshStandardMaterial({
@@ -1977,7 +2145,7 @@ export function createSleighRibbonTrail(segments = 22) {
   const mat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.46,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false
@@ -1988,7 +2156,7 @@ export function createSleighRibbonTrail(segments = 22) {
   const history = Array.from({ length: segments }, () => new THREE.Vector3());
   let initialized = false;
   const cGold = new THREE.Color(0xffe188);
-  const cAurora = new THREE.Color(0x64f2be);
+  const cAurora = new THREE.Color(0xffb45c);
   const tmpC = new THREE.Color();
 
   return {
@@ -2004,7 +2172,7 @@ export function createSleighRibbonTrail(segments = 22) {
       }
       history[0].copy(worldPos);
 
-      const halfBaseW = 0.14 + feverBlend * 0.12 + beatPulse * 0.05;
+      const halfBaseW = 0.068 + feverBlend * 0.042 + beatPulse * 0.022;
       tmpC.lerpColors(cGold, cAurora, feverBlend * 0.55);
 
       for (let i = 0; i < segments; i++) {
@@ -2019,7 +2187,7 @@ export function createSleighRibbonTrail(segments = 22) {
         positions[idx + 4] = p.y;
         positions[idx + 5] = p.z;
 
-        const fade = u * u * (0.68 + feverBlend * 0.32);
+        const fade = u * u * u * (0.64 + feverBlend * 0.34);
         colors[idx] = tmpC.r * fade;
         colors[idx + 1] = tmpC.g * fade;
         colors[idx + 2] = tmpC.b * fade;
