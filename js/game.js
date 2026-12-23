@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { FestiveAudio, TEMPO_MODES } from './audio.js';
+import { FestiveAudio, TEMPO_MODES, SONG_LIST } from './audio.js';
 import { getTexturePack, createTwilightEnvMap } from './textures.js';
 import { CinematicPostFX, supportsHalfFloatFBO } from './postfx.js';
 import { PlanarReflector } from './reflector.js';
@@ -7,6 +7,7 @@ import {
   createSkyDome,
   createAlpineHorizon,
   createSleighRig,
+  createSleighRibbonTrail,
   createGiftMesh,
   createCottage,
   createGarlandArchway,
@@ -34,8 +35,9 @@ const FEVER_THRESHOLD = 5;
 const FEVER_DURATION = 7.0;
 const PLAZA_CENTER = new THREE.Vector3(0, 0, -256);
 const ORBIT_RADIUS = 25.5;
-const BEST_SCORE_PREFIX = 'jingle_drop_best_v5_';
-const BEST_GRADE_PREFIX = 'jingle_drop_grade_v5_';
+const BEST_SCORE_PREFIX = 'jingle_drop_best_v7_';
+const BEST_GRADE_PREFIX = 'jingle_drop_grade_v7_';
+const GRADE_ORDER = { 'S+': 5, S: 4, A: 3, B: 2, C: 1 };
 
 function getValleyX(z) {
   if (z >= -8 || z <= -222) return 0;
@@ -101,6 +103,8 @@ const muteSvgOff = document.getElementById('mute-svg-off');
 const muteText = document.getElementById('mute-text');
 const tempoBtn = document.getElementById('tempo-btn');
 const tempoText = document.getElementById('tempo-text');
+const tempoGradeEl = document.getElementById('tempo-grade');
+const songMasteryEl = document.getElementById('song-mastery');
 const beatBar = document.getElementById('beat-bar');
 const beatCenter = document.getElementById('beat-center');
 const beatL1 = document.getElementById('beat-l1');
@@ -220,21 +224,40 @@ const texPack = getTexturePack();
 function buildTerrain() {
   const terrainGroup = new THREE.Group();
 
+  // Painterly Vertex-Colored Snow Valley (creamy moonlit snow in village -> soft indigo twilight up outer slopes!)
   const groundGeo = new THREE.PlaneGeometry(290, 460, 46, 68);
   const pos = groundGeo.attributes.position;
+  const gColors = new Float32Array(pos.count * 3);
+  const cValleySnow = new THREE.Color(0xf0f4fc);
+  const cMidSlope = new THREE.Color(0xc2d0eb);
+  const cHighSlope = new THREE.Color(0x7488b4);
+  const tmpGCol = new THREE.Color();
+
   for (let i = 0; i < pos.count; i++) {
     const gx = pos.getX(i);
     const gy = pos.getY(i);
     const worldZ = -135 - gy;
-    pos.setZ(i, getTerrainHeight(gx, worldZ));
+    const h = getTerrainHeight(gx, worldZ);
+    pos.setZ(i, h);
+
+    if (h < 3.5) {
+      tmpGCol.lerpColors(cValleySnow, cMidSlope, THREE.MathUtils.clamp(h / 3.5, 0, 1));
+    } else {
+      tmpGCol.lerpColors(cMidSlope, cHighSlope, THREE.MathUtils.clamp((h - 3.5) / 14.0, 0, 1));
+    }
+    gColors[i * 3] = tmpGCol.r;
+    gColors[i * 3 + 1] = tmpGCol.g;
+    gColors[i * 3 + 2] = tmpGCol.b;
   }
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
   groundGeo.computeVertexNormals();
 
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0xdce4f5,
+    color: 0xffffff,
+    vertexColors: true,
     map: texPack.snow.map,
     normalMap: texPack.snow.normalMap,
-    normalScale: new THREE.Vector2(0.58, 0.58),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: texPack.snow.roughnessMap,
     roughness: 0.80,
     metalness: 0.03
@@ -504,6 +527,11 @@ const snowBokeh = createSnowLayer(IS_MOBILE ? 36 : 65, 2.0, 3.3, 46, texPack.bok
 const sleigh = createSleighRig();
 scene.add(sleigh.root);
 
+// Silky Continuous 3D Luminous Sleigh Runner Ribbon Wake Trails!
+const ribbonLeft = createSleighRibbonTrail(IS_MOBILE ? 16 : 22);
+const ribbonRight = createSleighRibbonTrail(IS_MOBILE ? 16 : 22);
+scene.add(ribbonLeft.mesh, ribbonRight.mesh);
+
 const aimViz = createAimVisualizer(20);
 scene.add(aimViz.group);
 
@@ -522,7 +550,7 @@ let shockwaves = [];
 
 const state = {
   mode: 'READY', // 'READY' | 'PLAYING' | 'FINISHED'
-  tempoKey: 'festive', // 'cozy' | 'festive' | 'encore'
+  tempoKey: 'jingle', // 'jingle' | 'wish' | 'joy'
   elapsed: 0,
   runTime: 0,
   act: 1,
@@ -541,6 +569,7 @@ const state = {
   feverBlend: 0,
   flashIntensity: 0,
   shakeIntensity: 0,
+  groovePunch: 0,
   camMode: 'action',
   throwCooldown: 0,
   throwAnim: 0,
@@ -573,6 +602,17 @@ function getBestScore(tempoKey) {
 
 function setBestScore(tempoKey, score) {
   localStorage.setItem(BEST_SCORE_PREFIX + tempoKey, String(score));
+}
+
+function getBestGrade(tempoKey) {
+  return localStorage.getItem(BEST_GRADE_PREFIX + tempoKey) || '';
+}
+
+function saveBestGrade(tempoKey, grade) {
+  const prev = getBestGrade(tempoKey);
+  if ((GRADE_ORDER[grade] || 0) >= (GRADE_ORDER[prev] || 0)) {
+    localStorage.setItem(BEST_GRADE_PREFIX + tempoKey, grade);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -736,7 +776,7 @@ function showBeatJudge(grade) {
     beatJudge.textContent = '★ GREAT! ×1.4';
     beatJudge.classList.add('great');
   } else if (grade === 'MISS') {
-    beatJudge.textContent = 'OFF TARGET';
+    beatJudge.textContent = 'AIM CHIMNEY';
     beatJudge.classList.add('miss');
   } else {
     beatJudge.textContent = 'GOOD';
@@ -747,7 +787,7 @@ function showBeatJudge(grade) {
   window.clearTimeout(showBeatJudge._tid);
   showBeatJudge._tid = window.setTimeout(() => {
     beatJudge.classList.add('hidden');
-  }, 620);
+  }, grade === 'PERFECT' ? 820 : 620);
 }
 
 function showActToast(title, subtitle) {
@@ -900,6 +940,24 @@ function spawnSpriteParticle(origin, vel, {
   s.scale.set(scale, scale, 1);
   worldGroup.add(s);
   particles.push({ mesh: s, vel, life, maxLife: life, baseScale: scale, gravity });
+}
+
+function spawnMusicNoteBurst(origin, count = 5) {
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+    const spd = 2.0 + Math.random() * 2.4;
+    spawnSpriteParticle(
+      origin.clone().add(new THREE.Vector3(0, 0.4, 0)),
+      new THREE.Vector3(Math.cos(ang) * spd, 4.8 + Math.random() * 2.6, Math.sin(ang) * spd),
+      {
+        color: i % 2 === 0 ? 0xffe88c : 0x8ef5c8,
+        scale: 1.05 + Math.random() * 0.35,
+        life: 0.85 + Math.random() * 0.25,
+        gravity: 2.2,
+        sprite: texPack.musicNoteSprite
+      }
+    );
+  }
 }
 
 function spawnConfettiBurst(origin, count = 18, speedScale = 1, goldOnly = false) {
@@ -1174,7 +1232,9 @@ function updateAimVisualizerGeometry(beat) {
 function launchSingleGift(startPos, targetPos, intendedTarget, { isBonus = false, timing = null } = {}) {
   const isFever = state.feverTimer > 0;
   const dist = startPos.distanceTo(targetPos);
-  const flightTime = THREE.MathUtils.clamp(dist / 46, 0.28, 0.52);
+  const baseFlight = THREE.MathUtils.clamp(dist / 46, 0.28, 0.52);
+  // Snap gift landing time cleanly onto the next musical beat/half-beat for tap-1 -> boom-2 rhythm magic!
+  const flightTime = audio.getBeatSyncedFlightTime(baseFlight);
   const vel = solveBallisticVelocity(startPos, targetPos, flightTime, new THREE.Vector3());
 
   const isPerfectGlow = timing && timing.grade === 'PERFECT';
@@ -1278,7 +1338,15 @@ function awardComboAndFever(isSpecial = false, timing = null) {
   if (state.combo > state.bestCombo) state.bestCombo = state.combo;
   pulseComboBadge();
 
-  // Upgrade live adaptive symphony stems dynamically as Combo climbs!
+  // Exciting rhythm streak milestones!
+  if (state.combo === 5) showActToast('5× GROOVE!', 'Harmony chords unlocked — keep the beat!');
+  else if (state.combo === 10) showActToast('10× SYMPHONY!', 'Full Christmas orchestra blazing!');
+  else if (state.combo === 15) showActToast('15× MAESTRO!', 'Unstoppable holiday rhythm legend!');
+
+  if (timing && timing.grade === 'PERFECT') {
+    state.groovePunch = Math.max(state.groovePunch, 1.0);
+  }
+
   audio.setModes({
     fever: state.feverTimer > 0,
     finale: state.act === 3,
@@ -1333,6 +1401,10 @@ function deliverToCottage(cottage, { isBonus = false, timing = null } = {}) {
   cottage.windowMat.emissive.setHex(0xffb446);
   cottage.windowMat.emissiveIntensity = 2.1;
   cottage.porchGlow.material.opacity = 0.62;
+  if (cottage.hearthSplash) {
+    cottage.hearthSplash.visible = true;
+    cottage.hearthSplashMat.opacity = 0.56;
+  }
   cottage.fairyLitGroup.visible = true;
   cottage.snowman.group.visible = true;
 
@@ -1370,6 +1442,9 @@ function deliverToCottage(cottage, { isBonus = false, timing = null } = {}) {
     isPerfect ? 0xfff08a : isVip ? 0xffe072 : 0x68f0b4,
     isPerfect || isVip ? 8.2 : 5.4
   );
+  if (isPerfect) {
+    spawnMusicNoteBurst(cottage.chimneyWorldPos, 5);
+  }
 
   const tag = isPerfect ? 'PERFECT!' : tInfo.grade === 'GREAT' ? 'GREAT!' : isVip ? 'MANOR!' : 'NICE!';
   spawnWorldPopup(
@@ -1599,10 +1674,13 @@ function updateWorldEntities(dt, beat, isNewBeat) {
         c.bodyGroup.scale.set(1, 1, 1);
       }
 
-      // Eave fairy lights pulse cleanly to the live beat!
+      // Eave fairy lights & warm hearth snow-yard splash pulse gently to the live beat!
       c.fairyLights.forEach((fl) => {
         fl.mat.emissiveIntensity = 1.55 + beat.beatPulse * 1.15 + 0.35 * Math.sin(state.elapsed * 5 + fl.phase);
       });
+      if (c.hearthSplashMat) {
+        c.hearthSplashMat.opacity = 0.48 + beat.beatPulse * 0.14;
+      }
 
       // Awakened yard snowmen hop joyfully IN SYNC with every musical beat!
       const sm = c.snowman;
@@ -1697,6 +1775,7 @@ function updateWorldEntities(dt, beat, isNewBeat) {
   state.flashIntensity = Math.max(0, state.flashIntensity - dt * 2.8);
   state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 1.4);
   state.beatHitFlash = Math.max(0, state.beatHitFlash - dt * 4.5);
+  state.groovePunch = Math.max(0, state.groovePunch - dt * 6.0);
 }
 
 function updateSleighAndCamera(dt, beat, isNewBeat) {
@@ -1708,7 +1787,7 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
   const curRect = getStageRect();
   const isShort = curRect.height < 680 || curRect.width > curRect.height;
   const baseFov = isWideCam ? 68 : isShort ? 64 : 61;
-  const desiredFov = baseFov + state.feverBlend * 7.5 + beat.beatPulse * 0.7;
+  const desiredFov = baseFov + state.feverBlend * 7.5 + beat.beatPulse * 0.7 + state.groovePunch * 1.4;
   if (Math.abs(camera.fov - desiredFov) > 0.04) {
     camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 6);
     camera.updateProjectionMatrix();
@@ -1875,6 +1954,13 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
     sleigh.throwArmPivot.rotation.x = THREE.MathUtils.lerp(sleigh.throwArmPivot.rotation.x, 0, dt * 10);
   }
 
+  // Update silky continuous 3D sleigh runner ribbon trails!
+  sleigh.root.updateMatrixWorld(true);
+  const leftTip = tmpV1.set(-0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld);
+  const rightTip = tmpV2.set(0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld);
+  ribbonLeft.update(leftTip, state.feverBlend, beat.beatPulse);
+  ribbonRight.update(rightTip, state.feverBlend, beat.beatPulse);
+
   state.trailTimer -= dt;
   if (state.trailTimer <= 0 || isNewBeat) {
     state.trailTimer = isFever ? 0.044 : 0.085;
@@ -1968,12 +2054,12 @@ function finishRun() {
     setBestScore(state.tempoKey, state.score);
   }
   const bestScore = Math.max(prevBest, state.score);
-  localStorage.setItem(BEST_GRADE_PREFIX + state.tempoKey, grade);
+  saveBestGrade(state.tempoKey, grade);
 
   const tempoCfg = TEMPO_MODES[state.tempoKey];
   const nextCfg = TEMPO_MODES[tempoCfg.next];
 
-  resultRibbon.textContent = `${tempoCfg.label} ${tempoCfg.bpm} BPM • COMPLETE`;
+  resultRibbon.textContent = `♪ ${tempoCfg.label} (${tempoCfg.bpm} BPM) • COMPLETE`;
   resultGrade.textContent = grade;
   resultGrade.dataset.grade = grade;
   resultRank.textContent = rank;
@@ -1981,32 +2067,45 @@ function finishRun() {
   resultScore.textContent = state.score.toLocaleString();
   newBestTag.classList.toggle('hidden', !isNewBest);
 
-  // Special collectible mastery ribbons!
   const tags = [];
   if (isFullCombo) tags.push('<span class="mastery-tag fc">★ FULL COMBO</span>');
   if (isRhythmMaster) tags.push('<span class="mastery-tag rm">✦ RHYTHM MASTER</span>');
   resultBadges.innerHTML = tags.join('');
   resultBadges.classList.toggle('hidden', tags.length === 0);
 
+  // Render 3-Song Mastery Tracker so players immediately chase S+ on all 3 Christmas songs!
+  if (songMasteryEl) {
+    songMasteryEl.innerHTML = SONG_LIST.map((key) => {
+      const cfg = TEMPO_MODES[key];
+      const g = getBestGrade(key) || '—';
+      const activeCls = key === state.tempoKey ? ' current' : '';
+      return `<span class="song-chip${activeCls}"><span>${cfg.shortLabel}</span><strong>${g}</strong></span>`;
+    }).join('');
+  }
+
   statPerfect.textContent = String(state.perfectHits);
   statGreat.textContent = String(state.greatHits);
   statSync.textContent = `${syncScore}%`;
   statCombo.textContent = `x${state.bestCombo}`;
-  resultBest.textContent = `${bestScore.toLocaleString()} (${tempoCfg.label})`;
-  nextTempoLabel.textContent = `Try ${nextCfg.label} (${nextCfg.bpm} BPM) →`;
+  resultBest.textContent = `${bestScore.toLocaleString()} (${tempoCfg.shortLabel})`;
+  nextTempoLabel.textContent = `Next Song: ${nextCfg.label} (${nextCfg.bpm} BPM) →`;
 
   updateHud();
   resultOverlay.classList.remove('hidden');
 }
 
 function applyTempoSelection(tempoKey, playFeedback = false) {
-  const cfg = TEMPO_MODES[tempoKey] || TEMPO_MODES.festive;
+  const cfg = TEMPO_MODES[tempoKey] || TEMPO_MODES.jingle;
   state.tempoKey = cfg.id;
   audio.setTempoMode(cfg.id);
-  tempoText.textContent = `${cfg.label} ${cfg.bpm} BPM`;
+  tempoText.textContent = `${cfg.label} · ${cfg.bpm} BPM`;
+  if (tempoGradeEl) {
+    const bestG = getBestGrade(cfg.id);
+    tempoGradeEl.textContent = bestG;
+    tempoGradeEl.classList.toggle('hidden', !bestG);
+  }
   if (playFeedback) {
-    audio.unlock();
-    audio.playToss(false, 'PERFECT', 0);
+    audio.playSongPreview(cfg.id);
   }
 }
 
@@ -2041,8 +2140,15 @@ function resetGame(autoStart = false) {
   state.sleighPos.set(0, 10.8, 6.5);
   state.sleighYaw = 0;
   state.sleighBank = 0;
+  state.groovePunch = 0;
   state.paletteCounter = 0;
   phaseBanner.textContent = 'PINE VALLEY';
+
+  sleigh.root.position.copy(state.sleighPos);
+  sleigh.root.rotation.set(0.03, 0, 0);
+  sleigh.root.updateMatrixWorld(true);
+  ribbonLeft.reset(tmpV1.set(-0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld));
+  ribbonRight.reset(tmpV2.set(0.96, -0.22, 1.84).applyMatrix4(sleigh.root.matrixWorld));
 
   applyTempoSelection(state.tempoKey, false);
   buildVillage();
