@@ -1,16 +1,17 @@
 # Jingle Drop — 3D Christmas Gift Dash
 
-A studio-grade 3D Christmas Day interactive mini-game built with Three.js, real-time planar mirror reflections, 512px Sobel normal-mapped PBR materials, dual-scale HDR Bloom, and procedural Web Audio.
+A mobile portrait-first 3D Christmas Day interactive HTML5 mini-game built with Three.js (`r170` self-hosted) and procedural Web Audio, styled as a cozy storybook miniature diorama.
+
+## Play Online
+- **Live Game (GitHub Pages):** https://zehao7911-eng.github.io/jingle-drop/
+- **Offline ZIP Package:** https://raw.githubusercontent.com/zehao7911-eng/jingle-drop/main/jingle-drop.zip
 
 ## Highlights
-- **Real-Time Mirror Reflections (`js/reflector.js`):** True planar reflections across the wet frosted cobblestone boulevard, frozen skating ponds, and cracked glacial ice lake around the Grand Christmas Tree — reflecting lanterns, garland arches, lit chalets, Santa's 4-reindeer sleigh, and sky fireworks upside-down in real time.
-- **Handcrafted European Alpine Architecture (`js/models.js` & `js/textures.js`):** Pitched A-frame gabled cottages with overhanging snow eaves, roof dormers, wooden shutters, covered lantern porches, illustrated warm hearth windows (revealing cozy indoor Christmas trees when delivered!), VIP Golden Clocktowers, alpha-cutout snow-laden spruce branch-frond trees, continuous heightfield alpine mountain ridges, and volumetric lantern light cones.
-- **Cinematic Lighting & HDR Post-Processing (`js/postfx.js`):** Deep Nordic twilight contrast paired with 6 dynamically pooled warm amber `PointLight`s, Twilight Aurora PMREM environment reflections, dual-scale HDR Bloom, bokeh snowfall, and Santa Overdrive radial speed lines.
-- **Controls:** Mouse / Touch (`Click` or `Tap` to drop gifts) · `C` Switch Camera (`CAM` / `WIDE`) · `M` Mute/Unmute · `WASD`/Arrows + `Space` · `R` Replay.
+- **Mobile Portrait-First 3D Experience:** Full-bleed edge-to-edge on portrait phones (`9:16` / `9:19.5`) and cleanly framed as a centered `9:16` mobile showcase on desktop browsers.
+- **Instant Play, Brisk 50-Second Run:** No blocking start screen — tap or click any glowing chimney immediately to launch Santa's parabolic gift dash through **Pine Valley**, **Frostbridge Market**, and the **Starlight Finale** Grand Tree plaza.
+- **Storybook Miniature-Diorama 3D Art:** Sculpted volumetric 3D snow-laden pine forests, curved-eave European chalets & clocktower manors, collector-grade Baroque sleigh with sculpted Santa & 4 articulated anatomical reindeer, handcrafted cobblestone reflections, and restrained HDR candlelight bloom.
+- **Zero External CDN Dependencies:** All scripts, shaders, procedural PBR textures, and festive Web Audio soundscapes are 100% self-contained.
 
-## Self-Hosted Zero-CDN Stack
-- Three.js r170 (`vendor/three.module.min.js`)
-- 512px PBR & Normal Map Studio (`js/textures.js`)
-- Real-Time Planar Mirror Reflector (`js/reflector.js`)
-- Custom HDR Multi-Pass Bloom Compositor (`js/postfx.js`)
-- Procedural Web Audio Festive Music Box & Sleigh Bell Engine (`js/audio.js`)
+## Controls
+- **Mobile Touch:** Tap any glowing chimney, floating jingle bell balloon, or the Grand Tree star to drop a gift.
+- **Desktop:** Aim with mouse + left click (or `WASD` / Arrow keys + `Space`), `C` to switch camera view, `M` to toggle audio.
