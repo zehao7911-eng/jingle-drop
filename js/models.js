@@ -355,7 +355,9 @@ export function createSkyDome() {
   const tex = getTexturePack();
   const skyUniforms = {
     uTime: { value: 0 },
-    uFever: { value: 0 }
+    uFever: { value: 0 },
+    uActBlend: { value: 0 },
+    uBeatPulse: { value: 0 }
   };
 
   const skyGeo = new THREE.SphereGeometry(520, 44, 30);
@@ -375,6 +377,8 @@ export function createSkyDome() {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uFever;
+      uniform float uActBlend;
+      uniform float uBeatPulse;
       varying vec3 vWorldPos;
 
       float hash(vec2 p) {
@@ -384,34 +388,40 @@ export function createSkyDome() {
       void main() {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, 0.0, 1.0);
+        float act2 = clamp(uActBlend, 0.0, 1.0);
+        float act3 = clamp(uActBlend - 1.0, 0.0, 1.0);
 
-        // Deep velvety Nordic storybook midnight sky with warm winter twilight glow at horizon!
-        vec3 horizon = vec3(0.048, 0.062, 0.152);
-        vec3 midSky = vec3(0.010, 0.024, 0.080);
+        // Dynamic 3-Act Nordic Twilight Sky:
+        // Act 1 (Pine Valley): Deep velvet sapphire -> Act 2 (Market): Rich teal-amethyst dusk -> Act 3 (Finale): Royal starlight indigo!
+        vec3 horizon = mix(vec3(0.048, 0.062, 0.152), vec3(0.072, 0.058, 0.168), act2);
+        horizon = mix(horizon, vec3(0.088, 0.056, 0.188), act3);
+        vec3 midSky = mix(vec3(0.010, 0.024, 0.080), vec3(0.014, 0.024, 0.095), act3);
         vec3 zenith = vec3(0.0025, 0.007, 0.028);
         vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.24, h));
         col = mix(col, zenith, smoothstep(0.18, 0.72, h));
 
-        // Subtle luminous winter twilight rose-gold glow hugging the alpine horizon
+        // Warm winter twilight & festive village horizon glow growing richer across Acts 2 & 3!
         float duskBand = exp(-pow((dir.y - 0.06) * 11.0, 2.0));
-        col += vec3(0.16, 0.085, 0.14) * duskBand * 0.78;
+        vec3 duskCol = mix(vec3(0.16, 0.085, 0.14), vec3(0.24, 0.125, 0.16), act2 * 0.65 + act3 * 0.35);
+        col += duskCol * duskBand * (0.78 + uBeatPulse * 0.12);
 
-        // Silky Multi-Curtain Northern Lights shimmering crisply against velvet midnight!
-        float wave1 = sin(dir.x * 5.2 + uTime * 0.38 + sin(dir.z * 3.4 + uTime * 0.24));
-        float wave2 = cos(dir.x * 8.4 - uTime * 0.45 + dir.z * 4.1);
-        float curtainFolds = pow(0.5 + 0.5 * sin(dir.x * 38.0 + wave1 * 3.2 + uTime * 0.9), 2.4);
-        float fineShimmer = pow(0.5 + 0.5 * sin(dir.x * 74.0 - uTime * 1.4 + wave2 * 2.5), 3.0);
+        // Silky Multi-Curtain Northern Lights breathing harmoniously with the live beat & Act progression!
+        float wave1 = sin(dir.x * 5.2 + uTime * 0.42 + sin(dir.z * 3.4 + uTime * 0.26));
+        float wave2 = cos(dir.x * 8.4 - uTime * 0.48 + dir.z * 4.1);
+        float curtainFolds = pow(0.5 + 0.5 * sin(dir.x * 38.0 + wave1 * 3.2 + uTime * 0.95), 2.4);
+        float fineShimmer = pow(0.5 + 0.5 * sin(dir.x * 74.0 - uTime * 1.45 + wave2 * 2.5), 3.0);
 
-        float ribA = exp(-pow((dir.y - 0.21 - 0.042 * wave1) * 8.6, 2.0));
-        float ribB = exp(-pow((dir.y - 0.31 + 0.035 * wave2) * 10.0, 2.0));
-        float vertStreak = smoothstep(0.11, 0.23, dir.y) * smoothstep(0.54, 0.23, dir.y);
+        float ribA = exp(-pow((dir.y - 0.21 - 0.044 * wave1) * 8.4, 2.0));
+        float ribB = exp(-pow((dir.y - 0.31 + 0.036 * wave2) * 9.8, 2.0));
+        float vertStreak = smoothstep(0.11, 0.23, dir.y) * smoothstep(0.55, 0.23, dir.y);
 
-        vec3 aurEmerald = mix(vec3(0.04, 0.82, 0.58), vec3(0.10, 0.56, 0.96), 0.5 + 0.5 * wave1);
-        vec3 aurViolet = vec3(0.72, 0.28, 0.68);
-        vec3 aurCol = mix(aurEmerald, aurViolet, clamp((dir.y - 0.20) * 3.2 + uFever * 0.28, 0.0, 0.82));
+        vec3 aurEmerald = mix(vec3(0.04, 0.84, 0.60), vec3(0.12, 0.58, 0.98), 0.5 + 0.5 * wave1);
+        vec3 aurGoldRose = mix(vec3(0.72, 0.28, 0.70), vec3(0.95, 0.58, 0.36), act3 * 0.55 + uFever * 0.35);
+        vec3 aurCol = mix(aurEmerald, aurGoldRose, clamp((dir.y - 0.20) * 3.2 + act3 * 0.24 + uFever * 0.25, 0.0, 0.84));
 
-        float aurMask = (ribA * (0.42 + 0.88 * curtainFolds) + ribB * (0.34 + 0.54 * fineShimmer)) * vertStreak;
-        col += aurCol * aurMask * (0.64 + 0.34 * uFever);
+        float aurPower = 0.62 + act2 * 0.16 + act3 * 0.22 + uFever * 0.32 + uBeatPulse * 0.16;
+        float aurMask = (ribA * (0.42 + 0.88 * curtainFolds) + ribB * (0.36 + 0.56 * fineShimmer)) * vertStreak;
+        col += aurCol * aurMask * aurPower;
 
         // Silver-rimmed painterly twilight cloud wisps catching moonlight!
         float c1 = sin(dir.x * 7.5 + uTime * 0.035) * cos(dir.z * 5.5 - dir.x * 3.5);
@@ -420,16 +430,16 @@ export function createSkyDome() {
         float cloudBelt = exp(-pow((dir.y - 0.135) * 15.0, 2.0));
         col += vec3(0.08, 0.10, 0.17) * cloudShape * cloudBelt;
 
-        // Crisp multi-brightness twinkling starfield
+        // Crisp multi-brightness twinkling starfield sparkling subtly on every beat!
         vec2 starUv = dir.xz / max(dir.y + 0.42, 0.22) * 48.0;
         vec2 starCell = floor(starUv);
         vec2 starFrac = fract(starUv) - 0.5;
         float sVal = hash(starCell);
-        if (sVal > 0.895 && dir.y > 0.08) {
+        if (sVal > 0.892 && dir.y > 0.08) {
           float dStar = length(starFrac);
           float dotGlow = smoothstep(0.19, 0.014, dStar);
-          float twinkle = 0.52 + 0.48 * sin(uTime * 3.6 + sVal * 95.0);
-          vec3 starCol = sVal > 0.96 ? vec3(1.35, 1.18, 0.95) : vec3(1.15, 1.24, 1.38);
+          float twinkle = 0.50 + 0.44 * sin(uTime * 3.6 + sVal * 95.0) + uBeatPulse * 0.24;
+          vec3 starCol = sVal > 0.96 ? vec3(1.38, 1.20, 0.94) : vec3(1.15, 1.24, 1.40);
           col += starCol * dotGlow * twinkle * smoothstep(0.08, 0.18, dir.y);
         }
 
@@ -514,15 +524,15 @@ export function createAlpineHorizon(centerZ = -135) {
       uAttr[i] = u;
       const ang = Math.atan2(vz, vx);
 
-      // Sharp sculptural alpine peaks + secondary rocky arêtes!
-      const w1 = 1.0 - Math.abs(Math.sin(ang * 3.5 + seed));
-      const w2 = 1.0 - Math.abs(Math.sin(ang * 7.5 - seed * 1.4));
-      const w3 = 0.5 + 0.5 * Math.cos(ang * 15.0 + seed * 2.1);
-      const w4 = 0.5 + 0.5 * Math.sin(ang * 27.0 - seed * 0.7);
-      const summitH = baseHeight + peakAmp * (w1 * 0.44 + w2 * 0.34 + w3 * 0.15 + w4 * 0.07);
+      // Sculptural Matterhorn / Dolomites sharp alpine peaks + secondary rocky arêtes!
+      const w1 = Math.pow(1.0 - Math.abs(Math.sin(ang * 3.5 + seed)), 1.6);
+      const w2 = Math.pow(1.0 - Math.abs(Math.sin(ang * 7.5 - seed * 1.4)), 1.45);
+      const w3 = 0.5 + 0.5 * Math.cos(ang * 16.0 + seed * 2.1);
+      const w4 = 0.5 + 0.5 * Math.sin(ang * 29.0 - seed * 0.7);
+      const summitH = baseHeight + peakAmp * (w1 * 0.48 + w2 * 0.32 + w3 * 0.14 + w4 * 0.06);
 
-      // Dramatic sculptural ridge spurs & glacial valleys running down the mountain flanks
-      const spur = 1.0 + Math.sin(ang * 15.0 + u * 2.4 + seed) * 0.075 * (1.0 - u * 0.25);
+      // Chiseled rocky ridge spurs & glacial valleys sweeping sharply down the alpine flanks
+      const spur = 1.0 + Math.sin(ang * 16.0 + u * 2.8 + seed) * 0.095 * (1.0 - u * 0.22);
       pos.setXYZ(i, vx * spur, -8 + u * summitH, vz * spur * stretchZ);
     }
 
@@ -1240,6 +1250,29 @@ export function createCottage({
     addDetailedWindow(bodyGroup, { wx: upperW * 0.24, wy: 4.15, wz: upperD * 0.5 + 0.04, ry: 0, scale: 0.78, trimMat, windowMat, m, arched: true });
   }
 
+  // Cozy Illuminated Storybook Gable Attic Windows + Carved Oak Roof Finials (front & back gables!)
+  const atticY = roofY + roofH * 0.44;
+  [1, -1].forEach((gz) => {
+    const awZ = gz * (upperD * 0.5 + 0.04);
+    const awRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.085, 6, 14), trimMat);
+    awRing.position.set(0, atticY, awZ);
+    const awGlass = new THREE.Mesh(new THREE.CircleGeometry(0.39, 14), windowMat);
+    awGlass.position.set(0, atticY, awZ + gz * 0.02);
+    if (gz < 0) awGlass.rotation.y = Math.PI;
+    const awCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), trimMat);
+    awCrossH.position.set(0, atticY, awZ + gz * 0.04);
+    const awCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.76, 0.06), trimMat);
+    awCrossV.position.set(0, atticY, awZ + gz * 0.04);
+    bodyGroup.add(awRing, awGlass, awCrossH, awCrossV);
+
+    // Carved fairytale timber finial spire crowning the roof gable peak!
+    const finialShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.78, 6), trimMat);
+    finialShaft.position.set(0, roofY + roofH + 0.32, gz * (upperD * 0.5 + 0.52));
+    const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 7), m.gold);
+    finialOrb.position.set(0, roofY + roofH + 0.72, gz * (upperD * 0.5 + 0.52));
+    bodyGroup.add(finialShaft, finialOrb);
+  });
+
   // 7. Delicate Icicles & Twinkling Warm Eave Fairy Lights (revealed when house awakens!)
   const fairyLitGroup = new THREE.Group();
   fairyLitGroup.visible = false;
@@ -1563,67 +1596,114 @@ export function createStarMesh(radius = 1) {
 }
 
 // ---------------------------------------------------------------------------
-// 9. Storybook Stone-Pier & Draped Evergreen Garland Archway!
+// 9. Ornate Nordic Carved-Timber & Evergreen Garland Market Archway!
+//    (isGrandGateway adds double festive swags, twin golden wreaths & starlight crest!)
 // ---------------------------------------------------------------------------
-export function createGarlandArchway(spanWidth = 10.6, archHeight = 10.2) {
+export function createGarlandArchway(spanWidth = 10.6, archHeight = 10.2, { isGrandGateway = false } = {}) {
   const m = getMats();
   const group = new THREE.Group();
 
   [-1, 1].forEach((side) => {
     const px = side * (spanWidth * 0.5);
-    const stonePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.72, 1.5, 8), m.stone);
-    stonePlinth.position.set(px, 0.75, 0);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, archHeight - 0.8, 8), m.woodOak);
-    post.position.set(px, archHeight * 0.5 + 0.4, 0);
+    // Octagonal carved alpine riverstone pier plinth with snow collar
+    const stonePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.74, 1.55, 8), m.stone);
+    stonePlinth.position.set(px, 0.77, 0);
+    const plinthSnow = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.14, 6, 12), m.snowSoft);
+    plinthSnow.rotation.x = Math.PI / 2;
+    plinthSnow.position.set(px, 1.56, 0);
+
+    // Graceful slender carved oak column wrapped with brass collars & crimson holiday ribbon bands!
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.25, archHeight - 1.1, 8), m.woodOak);
+    post.position.set(px, archHeight * 0.5 + 0.45, 0);
     post.castShadow = true;
 
-    // Curved storybook wooden finial cap dusted with snow
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.70, 8), m.snowSoft);
-    cap.position.set(px, archHeight + 0.35, 0);
+    [2.6, 5.0, 7.4].forEach((ry, idx) => {
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.065, 6, 12),
+        idx % 2 === 0 ? m.gold : m.redLacquer
+      );
+      band.rotation.x = Math.PI / 2;
+      band.position.set(px, ry, 0);
+      group.add(band);
+    });
 
-    // Ornate curved wrought-iron bracket + hanging honey lantern!
+    // Lush tied evergreen bough collar with crimson bow halfway up each pier
+    const postWreath = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.11, 6, 12), m.emeraldVelvet);
+    postWreath.rotation.x = Math.PI / 2;
+    postWreath.position.set(px, archHeight * 0.78, 0);
+
+    // Sculpted storybook lantern-turret cap dusted with snow + golden brass finial!
+    const capBase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.36, 8), m.woodWarm);
+    capBase.position.set(px, archHeight - 0.04, 0);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.68, 8), m.snowSoft);
+    cap.position.set(px, archHeight + 0.42, 0);
+    const topFinial = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), m.gold);
+    topFinial.position.set(px, archHeight + 0.82, 0);
+
+    // Ornate curved wrought-iron bracket + glowing honey carriage lantern!
     const armPts = [
       new THREE.Vector3(px, archHeight * 0.66, 0),
-      new THREE.Vector3(px - side * 0.55, archHeight * 0.69, 0),
-      new THREE.Vector3(px - side * 0.92, archHeight * 0.64, 0)
+      new THREE.Vector3(px - side * 0.58, archHeight * 0.70, 0),
+      new THREE.Vector3(px - side * 0.96, archHeight * 0.64, 0)
     ];
-    const bracket = new THREE.Mesh(createLoftedTube(armPts, () => 0.055, 8, 6), m.ironDark);
+    const bracket = new THREE.Mesh(createLoftedTube(armPts, () => 0.052, 8, 6), m.ironDark);
     const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.24, 6), m.ironDark);
-    lampCap.position.set(px - side * 0.92, archHeight * 0.64 - 0.06, 0);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.15, 0.38, 6), m.warmLantern);
-    lamp.position.set(px - side * 0.92, archHeight * 0.64 - 0.34, 0);
-    const glow = createGlowSprite('warm', 2.8, 0.54);
+    lampCap.position.set(px - side * 0.96, archHeight * 0.64 - 0.06, 0);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.15, 0.40, 6), m.warmLantern);
+    lamp.position.set(px - side * 0.96, archHeight * 0.64 - 0.35, 0);
+    const glow = createGlowSprite('warm', 3.1, 0.60);
     glow.position.copy(lamp.position);
 
     const cone = new THREE.Mesh(new THREE.ConeGeometry(2.3, 5.6, 10, 1, true), m.volumetricCone);
-    cone.position.set(px - side * 0.92, archHeight * 0.64 - 3.1, 0);
+    cone.position.set(px - side * 0.96, archHeight * 0.64 - 3.1, 0);
 
-    group.add(stonePlinth, post, cap, bracket, lampCap, lamp, glow, cone);
+    group.add(stonePlinth, plinthSnow, post, postWreath, capBase, cap, topFinial, bracket, lampCap, lamp, glow, cone);
   });
 
-  // Lush draped evergreen catenary garland with warm golden bulbs!
+  // Lush draped evergreen catenary garland with radiant jewel bulbs!
   const pts = [];
   const segs = 14;
   for (let i = 0; i <= segs; i++) {
     const u = i / segs;
     const x = THREE.MathUtils.lerp(-spanWidth * 0.5, spanWidth * 0.5, u);
-    const sag = Math.sin(u * Math.PI) * 1.6;
-    pts.push(new THREE.Vector3(x, archHeight - 0.4 - sag, 0));
+    const sag = Math.sin(u * Math.PI) * (isGrandGateway ? 1.25 : 1.55);
+    pts.push(new THREE.Vector3(x, archHeight - 0.32 - sag, 0));
   }
-  const garland = new THREE.Mesh(createLoftedTube(pts, (t) => 0.22 + Math.sin(t * Math.PI) * 0.08, 20, 7), m.emeraldVelvet);
+  const garland = new THREE.Mesh(createLoftedTube(pts, (t) => 0.22 + Math.sin(t * Math.PI) * 0.09, 20, 7), m.emeraldVelvet);
   group.add(garland);
 
-  const bulbPalette = [0xffdc78, 0xff5a68, 0xffdc78, 0x52e8a0];
+  // Grand Gateway double arched upper timber & gilded crest for Act 2/3 landmark entrances!
+  if (isGrandGateway) {
+    const archPts = [];
+    for (let i = 0; i <= 14; i++) {
+      const u = i / 14;
+      const x = THREE.MathUtils.lerp(-spanWidth * 0.5, spanWidth * 0.5, u);
+      const rise = Math.sin(u * Math.PI) * 1.95;
+      archPts.push(new THREE.Vector3(x, archHeight - 0.15 + rise, 0));
+    }
+    const timberArch = new THREE.Mesh(createLoftedTube(archPts, () => 0.17, 20, 7), m.woodWarm);
+    const snowArch = new THREE.Mesh(
+      createLoftedTube(archPts.map((v) => new THREE.Vector3(v.x, v.y + 0.14, v.z)), () => 0.13, 18, 6),
+      m.snowSoft
+    );
+    const crownStar = createStarMesh(0.76);
+    crownStar.position.set(0, archHeight + 2.22, 0);
+    const crownGlow = createGlowSprite('warm', 4.6, 0.64);
+    crownGlow.position.copy(crownStar.position);
+    group.add(timberArch, snowArch, crownStar, crownGlow);
+  }
+
+  const bulbPalette = [0xffe078, 0xff5a68, 0xffd262, 0x56eba4];
   for (let i = 1; i < segs; i++) {
     const p = pts[i];
     const col = bulbPalette[i % bulbPalette.length];
     const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 7, 7),
+      new THREE.SphereGeometry(0.17, 7, 7),
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 2.0,
-        roughness: 0.2
+        emissiveIntensity: 2.5,
+        roughness: 0.18
       })
     );
     bulb.position.set(p.x, p.y - 0.24, 0);
@@ -1631,14 +1711,69 @@ export function createGarlandArchway(spanWidth = 10.6, archHeight = 10.2) {
   }
 
   const centerP = pts[Math.floor(segs / 2)];
-  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.24, 8, 18), m.emeraldVelvet);
-  wreath.position.set(centerP.x, centerP.y - 0.52, 0);
-  const starCenter = createStarMesh(0.46);
-  starCenter.position.set(centerP.x, centerP.y - 0.52, 0.14);
-  const centerGlow = createGlowSprite('warm', 3.0, 0.46);
-  centerGlow.position.set(centerP.x, centerP.y - 0.52, 0);
-  group.add(wreath, starCenter, centerGlow);
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.25, 8, 18), m.emeraldVelvet);
+  wreath.position.set(centerP.x, centerP.y - 0.54, 0);
+  const ribbonBow = new THREE.Mesh(new THREE.SphereGeometry(0.20, 8, 8), m.redLacquer);
+  ribbonBow.position.set(centerP.x, centerP.y - 1.32, 0.14);
+  const starCenter = createStarMesh(0.50);
+  starCenter.position.set(centerP.x, centerP.y - 0.54, 0.14);
+  const centerGlow = createGlowSprite('warm', 3.4, 0.54);
+  centerGlow.position.set(centerP.x, centerP.y - 0.54, 0);
+  group.add(wreath, ribbonBow, starCenter, centerGlow);
 
+  return group;
+}
+
+// Nordic "Lykta" Glowing Snowball Candle Lanterns (2 InstancedMesh Draw Calls for 28 Lanterns!)
+export function createInstancedSnowLanterns(specs) {
+  const m = getMats();
+  const group = new THREE.Group();
+  if (!specs.length) return group;
+
+  // Build 1 prototype stacked snowball pyramid (base ring + upper ring -> merged into 1 geo!)
+  const snowProto = new THREE.Group();
+  const ballGeo = new THREE.SphereGeometry(0.15, 7, 6);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const b = new THREE.Mesh(ballGeo, m.snowSoft);
+    b.position.set(Math.cos(a) * 0.24, 0.14, Math.sin(a) * 0.24);
+    snowProto.add(b);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const b = new THREE.Mesh(ballGeo, m.snowSoft);
+    b.scale.setScalar(0.84);
+    b.position.set(Math.cos(a) * 0.14, 0.34, Math.sin(a) * 0.14);
+    snowProto.add(b);
+  }
+  const topCap = new THREE.Mesh(ballGeo, m.snowSoft);
+  topCap.scale.setScalar(0.75);
+  topCap.position.set(0, 0.48, 0);
+  snowProto.add(topCap);
+  mergeGroupByMaterial(snowProto);
+
+  const shellMesh = snowProto.children[0];
+  const shellIM = new THREE.InstancedMesh(shellMesh.geometry, m.snowSoft, specs.length);
+  const coreIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 7, 6), m.warmLantern, specs.length);
+  shellIM.frustumCulled = false;
+  coreIM.frustumCulled = false;
+
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < specs.length; i++) {
+    const sp = specs[i];
+    dummy.position.set(sp.x, sp.y || 0, sp.z);
+    dummy.rotation.set(0, i * 1.1, 0);
+    dummy.scale.setScalar(sp.scale || 1.15);
+    dummy.updateMatrix();
+    shellIM.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(sp.x, (sp.y || 0) + 0.22 * (sp.scale || 1.15), sp.z);
+    dummy.updateMatrix();
+    coreIM.setMatrixAt(i, dummy.matrix);
+  }
+  shellIM.instanceMatrix.needsUpdate = true;
+  coreIM.instanceMatrix.needsUpdate = true;
+  group.add(shellIM, coreIM);
   return group;
 }
 
