@@ -182,18 +182,16 @@ function getMats() {
 function getSharedGeos() {
   if (SHARED_GEOS) return SHARED_GEOS;
 
-  // Sculpted gently drooping evergreen bough paddle (curved plane, NOT a flat quad!)
-  const boughGeo = new THREE.PlaneGeometry(1.5, 1.9, 3, 5);
+  // Lightweight sculpted drooping spruce bough (4 tris instead of 30 tris -> 7.5x vertex speedup!)
+  const boughGeo = new THREE.PlaneGeometry(1.56, 1.96, 1, 2);
   const pos = boughGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i); // +0.95 at stem -> -0.95 at tip
-    const u = (0.95 - y) / 1.9; // 0 at stem -> 1 at outer tip
-    // Natural graceful snow-weighted arch droop + slight center rib cup
-    const archZ = Math.sin(u * Math.PI) * 0.22 - u * u * 0.28 - Math.abs(x) * 0.12;
+    const y = pos.getY(i);
+    const u = (0.98 - y) / 1.96;
+    const archZ = Math.sin(u * Math.PI) * 0.22 - u * u * 0.26;
     pos.setZ(i, archZ);
   }
-  boughGeo.translate(0, -0.88, 0); // Pivot right at the branch stem!
+  boughGeo.translate(0, -0.9, 0);
   boughGeo.computeVertexNormals();
 
   SHARED_GEOS = { boughGeo };
@@ -404,9 +402,9 @@ export function createAlpineHorizon(centerZ = -135) {
   const m = getMats();
   const group = new THREE.Group();
 
-  // Continuous 360° multi-octave ridged alpine mountain range!
-  const radialSegs = 128;
-  const heightSegs = 12;
+  // Continuous 360° multi-octave ridged alpine mountain range (lightweight crisp mesh!)
+  const radialSegs = 64;
+  const heightSegs = 6;
   const geo = new THREE.CylinderGeometry(175, 205, 1, radialSegs, heightSegs, true);
   const pos = geo.attributes.position;
   const colors = [];
@@ -505,11 +503,10 @@ export function createInstancedPineForest(specs) {
   const group = new THREE.Group();
 
   const tiers = [
-    { y: 1.9, fronds: 7, scale: 1.55, tilt: 0.92 },
-    { y: 2.9, fronds: 7, scale: 1.32, tilt: 0.85 },
-    { y: 3.85, fronds: 6, scale: 1.08, tilt: 0.78 },
-    { y: 4.7, fronds: 5, scale: 0.84, tilt: 0.68 },
-    { y: 5.4, fronds: 4, scale: 0.56, tilt: 0.52 }
+    { y: 1.95, fronds: 6, scale: 1.62, tilt: 0.92 },
+    { y: 3.1, fronds: 5, scale: 1.32, tilt: 0.84 },
+    { y: 4.15, fronds: 4, scale: 1.02, tilt: 0.74 },
+    { y: 5.05, fronds: 3, scale: 0.7, tilt: 0.56 }
   ];
 
   // Count total instances per draw bucket
@@ -658,11 +655,10 @@ export function createPineTree(scale = 1, decorated = false) {
 
   // 5 lush radial tiers of drooping painted snow-laden spruce boughs!
   const tiers = [
-    { y: 1.9, fronds: 7, scale: 1.55, tilt: 0.92 },
-    { y: 2.9, fronds: 7, scale: 1.32, tilt: 0.85 },
-    { y: 3.85, fronds: 6, scale: 1.08, tilt: 0.78 },
-    { y: 4.7, fronds: 5, scale: 0.84, tilt: 0.68 },
-    { y: 5.4, fronds: 4, scale: 0.56, tilt: 0.52 }
+    { y: 1.95, fronds: 6, scale: 1.62, tilt: 0.92 },
+    { y: 3.1, fronds: 5, scale: 1.32, tilt: 0.84 },
+    { y: 4.15, fronds: 4, scale: 1.02, tilt: 0.74 },
+    { y: 5.05, fronds: 3, scale: 0.7, tilt: 0.56 }
   ];
 
   tiers.forEach((tier, ti) => {
@@ -848,11 +844,14 @@ function createReindeer(isRudolph = false) {
     upper.position.y = -0.27;
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.068, 0.11, 8), m.ironDark);
     hoof.position.y = -0.56;
+    upper.userData.noMerge = true;
+    hoof.userData.noMerge = true;
     pivot.add(upper, hoof);
     deer.add(pivot);
     legs.push({ pivot, phase });
   });
 
+  mergeGroupByMaterial(deer);
   return { group: deer, legs, noseMat, noseLight };
 }
 
@@ -1061,6 +1060,9 @@ export function createSleighRig() {
   santa.add(throwArmPivot);
 
   sleighGroup.add(santa);
+  // Batch all static hull/runner/gift meshes inside sleighGroup (leave animated santa untouched!)
+  santa.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  mergeGroupByMaterial(sleighGroup);
 
   // 4-Reindeer Harness Team (Rudolph front-left!)
   const rudolph = createReindeer(true);
@@ -1139,6 +1141,7 @@ export function createGiftMesh(paletteIdx = 0, isFever = false) {
     group.add(loop);
   });
 
+  mergeGroupByMaterial(group);
   return group;
 }
 
@@ -1419,25 +1422,32 @@ export function createCottage({
     addWindow(w * 0.28, 4.15, d * 0.5 + 0.04, 0, 0.82);
   }
 
-  // 7. Delicate Crystalline Icicles & Twinkling HDR Eave Fairy Lights!
-  const fairyLights = [];
-  const bulbColors = [0xff4d5e, 0xffdc66, 0x3ef0a0, 0x62ceff];
-  for (let i = 0; i < 6; i++) {
-    const t = -0.45 + (i / 5) * 0.9;
-    const bMat = new THREE.MeshStandardMaterial({
-      color: 0x26324d,
-      emissive: bulbColors[i % bulbColors.length],
-      emissiveIntensity: 0.1,
-      roughness: 0.22
-    });
-    const bulbL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bMat);
-    bulbL.position.set(-w * 0.5 - 0.55, roofY - 0.1, t * d);
-    const bulbR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bMat);
-    bulbR.position.set(w * 0.5 + 0.55, roofY - 0.1, t * d);
-    bodyGroup.add(bulbL, bulbR);
-    fairyLights.push({ mat: bMat, color: bulbColors[i % bulbColors.length], phase: i * 1.15 });
+  // 7. Delicate Crystalline Icicles & Shared-Material Twinkling HDR Eave Fairy Lights!
+  const fairyLitGroup = new THREE.Group();
+  fairyLitGroup.visible = false;
+  if (!m.fairyBulbs) {
+    const bulbColors = [0xff4d5e, 0xffdc66, 0x3ef0a0, 0x62ceff];
+    m.fairyBulbs = bulbColors.map(
+      (col) =>
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: 2.6,
+          roughness: 0.2
+        })
+    );
+  }
+  const fairyLights = m.fairyBulbs.map((mat, i) => ({ mat, phase: i * 1.3 }));
 
-    // Crystal icicles under both overhanging eaves
+  for (let i = 0; i < 5; i++) {
+    const t = -0.44 + (i / 4) * 0.88;
+    const bMat = m.fairyBulbs[i % m.fairyBulbs.length];
+    const bulbL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), bMat);
+    bulbL.position.set(-w * 0.5 - 0.55, roofY - 0.1, t * d);
+    const bulbR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), bMat);
+    bulbR.position.set(w * 0.5 + 0.55, roofY - 0.1, t * d);
+    fairyLitGroup.add(bulbL, bulbR);
+
     const icL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.45, 5), m.iceCrystal);
     icL.rotation.x = Math.PI;
     icL.position.set(-w * 0.5 - 0.56, roofY - 0.34, t * d + 0.22);
@@ -1446,6 +1456,9 @@ export function createCottage({
     icR.position.set(w * 0.5 + 0.56, roofY - 0.34, t * d - 0.22);
     bodyGroup.add(icL, icR);
   }
+  mergeGroupByMaterial(fairyLitGroup);
+  fairyLitGroup.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  bodyGroup.add(fairyLitGroup);
 
   // Warm porch glow halo (intensifies richly on delivery!)
   const porchGlow = createGlowSprite('warm', 7.5, 0.14);
@@ -1561,7 +1574,8 @@ export function createCottage({
   beaconGroup.add(floatingIcon);
   bodyGroup.add(beaconGroup);
 
-  // 11. Cozy Snow-Capped Yard Fence + Cheering Yard Snowman!
+  // 11. Merged Cozy Yard Fence + Cheering Yard Snowman (hidden until delivered!)
+  const yardFence = new THREE.Group();
   [-1, 1].forEach((side) => {
     const postA = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.16), m.woodOak);
     postA.position.set(side * (w * 0.54), 0.42, d * 0.5 + 1.45);
@@ -1571,26 +1585,34 @@ export function createCottage({
     rail.position.set(side * (w * 0.4), 0.62, d * 0.5 + 1.45);
     const snowRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 0.1, 0.14), m.snowSoft);
     snowRail.position.set(side * (w * 0.4), 0.72, d * 0.5 + 1.45);
-    group.add(postA, postB, rail, snowRail);
+    yardFence.add(postA, postB, rail, snowRail);
   });
+  mergeGroupByMaterial(yardFence);
+  group.add(yardFence);
 
   const snowman = createSnowman(0.8);
+  snowman.leftArmPivot.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  snowman.rightArmPivot.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  mergeGroupByMaterial(snowman.group);
   snowman.group.position.set(-w * 0.56, -0.3, d * 0.66);
   snowman.group.scale.setScalar(0.01);
+  snowman.group.visible = false;
   group.add(snowman.group);
 
   const smokePuffs = [];
-  for (let i = 0; i < 4; i++) {
-    const puff = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xe6f0ff, transparent: true, opacity: 0.34 })
-    );
+  if (!m.smokePuffMat) {
+    m.smokePuffMat = new THREE.MeshBasicMaterial({ color: 0xe6f0ff, transparent: true, opacity: 0.3 });
+    m.smokePuffGeo = new THREE.SphereGeometry(0.36, 6, 6);
+  }
+  for (let i = 0; i < 2; i++) {
+    const puff = new THREE.Mesh(m.smokePuffGeo, m.smokePuffMat);
     puff.position.copy(chimneyTopLocal);
     group.add(puff);
-    smokePuffs.push({ mesh: puff, phase: i * 0.25 });
+    smokePuffs.push({ mesh: puff, phase: i * 0.5 });
   }
 
-  // Mark animated children so static architecture inside bodyGroup merges down to ~8 draw calls!
+  // Merge floating icon inside beaconGroup, then merge static cottage architecture!
+  mergeGroupByMaterial(floatingIcon);
   beaconGroup.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
   if (lidPivot) lidPivot.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
   if (gremlinHead) gremlinHead.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
@@ -1608,6 +1630,7 @@ export function createCottage({
     pillarMat,
     floatingIcon,
     windowMat,
+    fairyLitGroup,
     fairyLights,
     porchGlow,
     snowman,
