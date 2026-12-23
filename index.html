@@ -77,10 +77,11 @@
         </div>
       </header>
 
-      <!-- Quick Tempo Selector Pill (Visible in READY state for instant replay variety!) -->
-      <button id="tempo-btn" class="tempo-pill" type="button" aria-label="Change Music Tempo">
+      <!-- 3-Song Christmas Stage Picker Pill (Visible in READY state with saved Best Grade!) -->
+      <button id="tempo-btn" class="tempo-pill" type="button" aria-label="Switch Christmas Song">
         <span class="tempo-note">♪</span>
-        <span id="tempo-text">FESTIVE 124 BPM</span>
+        <span id="tempo-text">JINGLE DASH · 124 BPM</span>
+        <span id="tempo-grade" class="tempo-grade hidden">S+</span>
         <span class="tempo-arrow">▸</span>
       </button>
 
@@ -175,13 +176,15 @@
             Personal Best: <strong id="result-best">0</strong>
           </div>
 
+          <div id="song-mastery" class="song-mastery" aria-label="3-Song Mastery Progress"></div>
+
           <div class="result-actions">
             <button id="replay-btn" class="replay-btn" type="button">
               <span class="replay-icon">↺</span>
               <span>Play Again</span>
             </button>
             <button id="next-tempo-btn" class="tempo-next-btn" type="button">
-              <span id="next-tempo-label">Try ENCORE (142 BPM) →</span>
+              <span id="next-tempo-label">Next Song: WISH ENCORE (136 BPM) →</span>
             </button>
           </div>
         </div>
