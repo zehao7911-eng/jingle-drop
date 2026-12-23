@@ -79,23 +79,23 @@ const COMPOSITE_FRAG = /* glsl */ `
     float dist = length(centered);
     if (uFever > 0.01) {
       float ang = atan(centered.y, centered.x);
-      float rays = pow(abs(sin(ang * 20.0 + uTime * 8.5) * sin(ang * 33.0 - uTime * 12.0)), 6.0);
-      float edgeMask = smoothstep(0.30, 0.68, dist);
-      col += vec3(1.0, 0.94, 0.80) * rays * edgeMask * uFever * 0.32;
-      col += vec3(1.0, 0.72, 0.30) * smoothstep(0.44, 0.78, dist) * uFever * 0.22;
+      float rays = pow(abs(sin(ang * 18.0 + uTime * 7.5) * sin(ang * 31.0 - uTime * 11.0)), 8.0);
+      float edgeMask = smoothstep(0.46, 0.78, dist);
+      col += vec3(1.0, 0.86, 0.56) * rays * edgeMask * uFever * 0.11;
+      col += vec3(0.98, 0.66, 0.26) * smoothstep(0.50, 0.84, dist) * uFever * 0.12;
     }
 
-    col += vec3(1.0, 0.86, 0.60) * uFlash * 0.11;
+    col += vec3(1.0, 0.86, 0.60) * uFlash * 0.09;
 
-    float vig = 1.0 - smoothstep(0.48, 0.94, dist) * 0.24;
+    float vig = 1.0 - smoothstep(0.46, 0.94, dist) * 0.26;
     col *= vig;
 
     col = acesFilm(col * uExposure);
 
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    vec3 shadowTint = vec3(0.95, 0.97, 1.05);
-    vec3 highlightTint = vec3(1.03, 1.00, 0.95);
-    col *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.78, luma));
+    vec3 shadowTint = vec3(0.93, 0.96, 1.08);
+    vec3 highlightTint = vec3(1.05, 1.00, 0.93);
+    col *= mix(shadowTint, highlightTint, smoothstep(0.14, 0.78, luma));
 
     float maxC = max(col.r, max(col.g, col.b));
     float minC = min(col.r, min(col.g, col.b));
