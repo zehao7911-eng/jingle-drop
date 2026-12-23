@@ -123,12 +123,19 @@ export class FestiveAudio {
   }
 
   _scheduleMusic() {
-    if (!this.ctx || !this.playingMusic) return;
+    if (!this.ctx || !this.playingMusic || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    // Guard against tab-pause catch-up bursts
+    if (this.nextStepTime < now - 0.25) {
+      this.nextStepTime = now + 0.04;
+    }
     const lookAhead = 0.14;
     const bpm = this.feverMode ? 142 : this.finaleMode ? 136 : 126;
     const stepDur = 60 / bpm / 2; // 8th-note steps
 
-    while (this.nextStepTime < this.ctx.currentTime + lookAhead) {
+    let guard = 0;
+    while (this.nextStepTime < now + lookAhead && guard < 6) {
+      guard++;
       const idx = this.stepIndex % MELODY_STEPS.length;
       const t = this.nextStepTime;
 
