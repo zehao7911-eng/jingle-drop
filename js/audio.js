@@ -191,17 +191,45 @@ export class FestiveAudio {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
+
+      // Studio dynamics limiter + warm holiday chime echo bus -> crisp punch, lush shimmer, zero clipping!
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.76;
+      this.master.gain.value = this.muted ? 0 : 0.78;
       this.master.connect(this.ctx.destination);
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.004;
+      this.compressor.release.value = 0.14;
+      this.compressor.connect(this.master);
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.30;
-      this.musicGain.connect(this.master);
+      this.musicGain.connect(this.compressor);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = 0.78;
-      this.sfxGain.connect(this.master);
+      this.sfxGain.gain.value = 0.84;
+      this.sfxGain.connect(this.compressor);
+
+      // Subtle warm bell-room echo send for SFX sparkles (softens raw synth tails into concert-hall chime!)
+      this.echoDelay = this.ctx.createDelay(0.4);
+      this.echoDelay.delayTime.value = 0.135;
+      this.echoFilter = this.ctx.createBiquadFilter();
+      this.echoFilter.type = 'lowpass';
+      this.echoFilter.frequency.value = 3200;
+      this.echoFeedback = this.ctx.createGain();
+      this.echoFeedback.gain.value = 0.16;
+      this.echoWet = this.ctx.createGain();
+      this.echoWet.gain.value = 0.22;
+
+      this.sfxGain.connect(this.echoDelay);
+      this.echoDelay.connect(this.echoFilter);
+      this.echoFilter.connect(this.echoFeedback);
+      this.echoFeedback.connect(this.echoDelay);
+      this.echoFilter.connect(this.echoWet);
+      this.echoWet.connect(this.compressor);
 
       this.noiseBuffer = this._createNoiseBuffer();
     }
@@ -555,32 +583,77 @@ export class FestiveAudio {
     src.stop(startTime + 0.085);
   }
 
+  _playWoodPop(freq, startTime, volume) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 1.45, startTime);
+    osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.045);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.072);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(startTime);
+    osc.stop(startTime + 0.08);
+  }
+
+  _playAirWhoosh(startFreq, endFreq, dur, volume, startTime) {
+    if (!this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(startFreq, startTime);
+    filter.frequency.exponentialRampToValueAtTime(endFreq, startTime + dur);
+    filter.Q.value = 1.9;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + dur * 0.22);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(startTime);
+    src.stop(startTime + dur + 0.02);
+  }
+
+  playUiClick() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    this._playWoodPop(620, t, 0.16);
+    this._playBellNote(NOTE_FREQ.G5, t + 0.008, 0.12, 0.10, this.sfxGain);
+  }
+
   playToss(isFever = false, timingGrade = 'GOOD', barIndex = 0) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
+    // Crisp wooden-pop launch + silky gift ribbon flutter!
+    this._playWoodPop(isFever ? 420 : 320, t, 0.16);
+    this._playAirWhoosh(isFever ? 950 : 720, isFever ? 2900 : 2100, 0.11, 0.10, t);
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(isFever ? 440 : 340, t);
-    osc.frequency.exponentialRampToValueAtTime(isFever ? 980 : 680, t + 0.11);
-
+    osc.frequency.setValueAtTime(isFever ? 480 : 360, t);
+    osc.frequency.exponentialRampToValueAtTime(isFever ? 1040 : 720, t + 0.095);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.12, t + 0.016);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-
+    gain.gain.linearRampToValueAtTime(0.11, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
-    osc.stop(t + 0.14);
+    osc.stop(t + 0.12);
 
     const cfg = this.getTempoConfig();
     const chord = cfg.chords[barIndex % cfg.chords.length];
     if (timingGrade === 'PERFECT') {
-      this._playBellNote(NOTE_FREQ[chord[2]], t, 0.24, 0.22, this.sfxGain);
-      this._playBellNote(NOTE_FREQ[chord[3]], t + 0.032, 0.28, 0.18, this.sfxGain);
-      this._playSleighShaker(t, 0.14);
+      this._playBellNote(NOTE_FREQ[chord[2]], t, 0.24, 0.23, this.sfxGain);
+      this._playBellNote(NOTE_FREQ[chord[3]], t + 0.028, 0.30, 0.19, this.sfxGain);
+      this._playSleighShaker(t, 0.15);
     } else if (timingGrade === 'GREAT') {
-      this._playBellNote(NOTE_FREQ[chord[1]], t, 0.18, 0.15, this.sfxGain);
+      this._playBellNote(NOTE_FREQ[chord[1]], t, 0.19, 0.16, this.sfxGain);
     }
   }
 
@@ -589,21 +662,40 @@ export class FestiveAudio {
     const t = this.ctx.currentTime;
     const note = COMBO_SCALE[Math.min(Math.max(combo - 1, 0), COMBO_SCALE.length - 1)];
 
+    // Tactile chimney-landing warm thump + festive gift-pop transient!
+    this._playWoodPop(185, t, 0.22);
+
     if (timingGrade === 'PERFECT') {
-      this._playBellNote(note, t, 0.36, 0.28, this.sfxGain);
-      this._playBellNote(note * 1.25, t + 0.032, 0.36, 0.22, this.sfxGain);
-      this._playBellNote(note * 1.5, t + 0.064, 0.44, 0.22, this.sfxGain);
-      this._playBellNote(note * 2.0, t + 0.095, 0.48, 0.15, this.sfxGain);
+      this._playBellNote(note, t, 0.38, 0.29, this.sfxGain);
+      this._playBellNote(note * 1.25, t + 0.028, 0.38, 0.23, this.sfxGain);
+      this._playBellNote(note * 1.5, t + 0.056, 0.46, 0.23, this.sfxGain);
+      this._playBellNote(note * 2.0, t + 0.088, 0.52, 0.17, this.sfxGain);
+      this._playAirWhoosh(2400, 5600, 0.12, 0.07, t + 0.02);
     } else {
-      this._playBellNote(note, t, 0.26, 0.24, this.sfxGain);
+      this._playBellNote(note, t, 0.28, 0.25, this.sfxGain);
       if (timingGrade === 'GREAT') {
-        this._playBellNote(note * 1.5, t + 0.045, 0.28, 0.18, this.sfxGain);
+        this._playBellNote(note * 1.5, t + 0.04, 0.30, 0.19, this.sfxGain);
       }
     }
 
     if (isVip) {
-      this._playBellNote(note * 2.0, t + 0.09, 0.46, 0.24, this.sfxGain);
+      this._playBellNote(note * 2.0, t + 0.08, 0.52, 0.26, this.sfxGain);
+      this._playBellNote(note * 2.5, t + 0.13, 0.48, 0.16, this.sfxGain);
     }
+  }
+
+  playComboMilestone(combo = 5) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const notes = combo >= 15
+      ? [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.D6, NOTE_FREQ.G6]
+      : combo >= 10
+        ? [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6, NOTE_FREQ.E6]
+        : [NOTE_FREQ.G4, NOTE_FREQ.B4, NOTE_FREQ.D5, NOTE_FREQ.G5];
+    notes.forEach((f, i) => {
+      this._playBellNote(f, t + i * 0.038, 0.44, 0.22, this.sfxGain);
+    });
+    this._playSleighShaker(t + 0.04, 0.16);
   }
 
   playActFanfare(actNumber = 2) {
@@ -612,17 +704,19 @@ export class FestiveAudio {
     const notes = actNumber >= 3
       ? [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.C6, NOTE_FREQ.E6]
       : [NOTE_FREQ.G4, NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6];
+    this._playAirWhoosh(600, 3200, 0.28, 0.12, t);
     notes.forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.055, 0.52, 0.20, this.sfxGain);
+      this._playBellNote(f, t + i * 0.05, 0.54, 0.21, this.sfxGain);
     });
-    this._playSleighShaker(t + 0.04, 0.16);
+    this._playSleighShaker(t + 0.04, 0.17);
   }
 
   playBellShockwave() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
+    this._playWoodPop(220, t, 0.22);
     [NOTE_FREQ.C5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6, NOTE_FREQ.E6].forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.04, 0.48, 0.24, this.sfxGain);
+      this._playBellNote(f, t + i * 0.036, 0.52, 0.25, this.sfxGain);
     });
   }
 
@@ -630,18 +724,20 @@ export class FestiveAudio {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const base = COMBO_SCALE[Math.min(tier, COMBO_SCALE.length - 1)];
-    this._playBellNote(base, t, 0.45, 0.30, this.sfxGain);
-    this._playBellNote(base * 1.25, t + 0.045, 0.48, 0.24, this.sfxGain);
-    this._playBellNote(base * 1.5, t + 0.09, 0.56, 0.24, this.sfxGain);
+    this._playWoodPop(140, t, 0.26);
+    this._playBellNote(base, t, 0.48, 0.30, this.sfxGain);
+    this._playBellNote(base * 1.25, t + 0.04, 0.50, 0.25, this.sfxGain);
+    this._playBellNote(base * 1.5, t + 0.08, 0.58, 0.25, this.sfxGain);
   }
 
   playFeverStart() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
+    this._playAirWhoosh(500, 3800, 0.26, 0.16, t);
     [NOTE_FREQ.C5, NOTE_FREQ.D5, NOTE_FREQ.E5, NOTE_FREQ.G5, NOTE_FREQ.C6, NOTE_FREQ.E6].forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.042, 0.48, 0.24, this.sfxGain);
+      this._playBellNote(f, t + i * 0.038, 0.50, 0.25, this.sfxGain);
     });
-    this._playSleighShaker(t + 0.05, 0.18);
+    this._playSleighShaker(t + 0.05, 0.19);
   }
 
   playBounce() {
@@ -649,18 +745,16 @@ export class FestiveAudio {
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(240, t);
-    osc.frequency.exponentialRampToValueAtTime(110, t + 0.16);
-
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(260, t);
+    osc.frequency.exponentialRampToValueAtTime(105, t + 0.15);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-
+    gain.gain.linearRampToValueAtTime(0.18, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
-    osc.stop(t + 0.2);
+    osc.stop(t + 0.19);
   }
 
   playSnowPoof() {
@@ -671,11 +765,11 @@ export class FestiveAudio {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(920, t);
+    filter.frequency.setValueAtTime(860, t);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.11, t + 0.012);
+    gain.gain.linearRampToValueAtTime(0.12, t + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
 
     src.connect(filter);
@@ -693,139 +787,137 @@ export class FestiveAudio {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1600, t);
+    filter.frequency.setValueAtTime(1750, t);
     filter.Q.setValueAtTime(1.1, t);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.14, t + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    gain.gain.linearRampToValueAtTime(0.13, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxGain);
     src.start(t);
-    src.stop(t + 0.28);
+    src.stop(t + 0.27);
 
-    this._playBellNote(NOTE_FREQ.G5 + Math.random() * 240, t + 0.02, 0.34, 0.10, this.sfxGain);
+    this._playBellNote(NOTE_FREQ.G5 + Math.random() * 240, t + 0.02, 0.34, 0.11, this.sfxGain);
   }
 
   playVictory() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
+    this._playWarmPadNote(NOTE_FREQ.C4, t, 1.35, 0.16, this.sfxGain);
+    this._playWarmPadNote(NOTE_FREQ.G4, t + 0.32, 1.15, 0.14, this.sfxGain);
     const fanfare = [
-      ['C5', 0.0], ['E5', 0.1], ['G5', 0.2], ['C6', 0.32],
-      ['G5', 0.46], ['C6', 0.58], ['E6', 0.72]
+      ['C5', 0.0], ['E5', 0.09], ['G5', 0.18], ['C6', 0.30],
+      ['G5', 0.44], ['C6', 0.56], ['E6', 0.68], ['G6', 0.80]
     ];
     fanfare.forEach(([n, off]) => {
-      this._playBellNote(NOTE_FREQ[n], t + off, 0.55, 0.28, this.sfxGain);
+      this._playBellNote(NOTE_FREQ[n], t + off, 0.58, 0.26, this.sfxGain);
     });
+    this._playSleighShaker(t + 0.30, 0.16);
+    this._playSleighShaker(t + 0.80, 0.18);
   }
 
-  // Exhilarating aerodynamic whoosh + sparkling chord when steering Santa's sleigh through a Sky-Boost Hoop!
+  // Exhilarating aerodynamic whoosh + harp cascade when steering Santa's sleigh through a Sky-Boost Hoop!
   playBoostRing(combo = 1) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const base = COMBO_SCALE[Math.min(Math.max(combo, 0), COMBO_SCALE.length - 1)];
+    this._playWoodPop(240, t, 0.18);
+    this._playAirWhoosh(420, 3800, 0.25, 0.20, t);
     [base, base * 1.25, base * 1.5, base * 2.0].forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.028, 0.38, 0.22, this.sfxGain);
+      this._playBellNote(f, t + i * 0.025, 0.42, 0.23, this.sfxGain);
     });
-    if (this.noiseBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(420, t);
-      filter.frequency.exponentialRampToValueAtTime(3400, t + 0.22);
-      filter.Q.value = 2.0;
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.18, t + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.sfxGain);
-      src.start(t);
-      src.stop(t + 0.26);
-    }
   }
 
-  // Mischievous incoming Gremlin snowball warning whistle!
+  // Playful unmistakable two-tone goblin snowball warning whistle!
   playSnowballWarning() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(980, t);
-    osc.frequency.exponentialRampToValueAtTime(520, t + 0.16);
+    osc.frequency.setValueAtTime(680, t);
+    osc.frequency.exponentialRampToValueAtTime(1180, t + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(520, t + 0.21);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start(t);
-    osc.stop(t + 0.20);
-  }
-
-  // Ultra-satisfying crystalline ice shatter + golden ricochet counter chime!
-  playIceShatter() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    if (this.noiseBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(3600, t);
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.24, t + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.sfxGain);
-      src.start(t);
-      src.stop(t + 0.18);
-    }
-    [NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.D6, NOTE_FREQ.G5 * 2].forEach((f, i) => {
-      this._playBellNote(f, t + i * 0.024, 0.36, 0.24, this.sfxGain);
-    });
-  }
-
-  // Comical snow-splat thump if Santa takes a direct snowball hit!
-  playSnowballHit() {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(170, t);
-    osc.frequency.exponentialRampToValueAtTime(58, t + 0.20);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.20, t + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    gain.gain.linearRampToValueAtTime(0.17, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.23);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
     osc.stop(t + 0.24);
   }
 
-  // Sparkling ascending glockenspiel pip for HOLD-to-Stream rapid-fire gift fountains!
+  // Crunchy crystalline ice shatter + glittering shards + heroic golden ricochet chime!
+  playIceShatter() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    this._playWoodPop(140, t, 0.28);
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(3400, t);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.28, t + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.20);
+    }
+    // 3 rapid crystal shard tinkles + victorious harmonic chord
+    [2200, 2950, 3600].forEach((f, i) => {
+      this._playBellNote(f, t + i * 0.016, 0.14, 0.12, this.sfxGain);
+    });
+    [NOTE_FREQ.G5, NOTE_FREQ.B5, NOTE_FREQ.D6, NOTE_FREQ.G6].forEach((f, i) => {
+      this._playBellNote(f, t + 0.02 + i * 0.024, 0.40, 0.24, this.sfxGain);
+    });
+  }
+
+  // Punchy snow-splat thump if Santa takes a direct snowball hit!
+  playSnowballHit() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    this._playAirWhoosh(1200, 280, 0.18, 0.18, t);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(52, t + 0.22);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.22, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.26);
+  }
+
+  // Silky ascending marimba + glockenspiel pip for HOLD-to-Stream rapid-fire gift fountains!
   playStreamTick(step = 0) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const f = COMBO_SCALE[step % COMBO_SCALE.length] * (step >= 8 ? 1.5 : 1.0);
-    this._playBellNote(f, t, 0.18, 0.20, this.sfxGain);
+    this._playWoodPop(f * 0.5, t, 0.11);
+    this._playBellNote(f, t, 0.17, 0.18, this.sfxGain);
   }
 
-  // Euphoric firework chord burst during the 5-second Supernova Rapid-Tap Finale!
+  // Euphoric kettle-drum + firework chord burst during the 6-second Supernova Rapid-Tap Finale!
   playSupernovaBurst(step = 0) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const f = COMBO_SCALE[step % COMBO_SCALE.length];
-    this._playBellNote(f, t, 0.32, 0.24, this.sfxGain);
-    this._playBellNote(f * 1.5, t + 0.02, 0.36, 0.20, this.sfxGain);
+    this._playWoodPop(135, t, 0.22);
+    this._playBellNote(f, t, 0.34, 0.24, this.sfxGain);
+    this._playBellNote(f * 1.5, t + 0.018, 0.38, 0.21, this.sfxGain);
+    this._playBellNote(f * 2.0, t + 0.036, 0.34, 0.14, this.sfxGain);
     this._playSleighShaker(t, 0.14);
   }
 }
