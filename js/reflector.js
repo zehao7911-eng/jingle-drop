@@ -5,13 +5,15 @@ import * as THREE from '../vendor/three.module.min.js';
 // with restrained, painterly Fresnel sheen so lanterns, arches, lit windows & sleigh reflect organically.
 
 export class PlanarReflector {
-  constructor(planeY = 0.08) {
+  constructor(planeY = 0.08, { isMobile = false, useHalfFloat = false } = {}) {
     this.planeY = planeY;
-    this.rt = new THREE.WebGLRenderTarget(512, 512, {
+    this.isMobile = isMobile;
+    this.updateStride = isMobile ? 3 : 2; // 20Hz on mobile, 30Hz on desktop!
+    this.rt = new THREE.WebGLRenderTarget(256, 256, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
-      type: THREE.HalfFloatType
+      type: useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType
     });
 
     this.virtualCamera = new THREE.PerspectiveCamera();
@@ -31,8 +33,10 @@ export class PlanarReflector {
   }
 
   setSize(width, height) {
-    const rw = Math.max(192, Math.floor(width * 0.36));
-    const rh = Math.max(192, Math.floor(height * 0.36));
+    const scale = this.isMobile ? 0.26 : 0.36;
+    const minDim = this.isMobile ? 128 : 192;
+    const rw = Math.max(minDim, Math.floor(width * scale));
+    const rh = Math.max(minDim, Math.floor(height * scale));
     this.rt.setSize(rw, rh);
   }
 
@@ -46,7 +50,7 @@ export class PlanarReflector {
 
   renderReflection(renderer, scene, camera) {
     this._frameCounter++;
-    if (this._frameCounter > 2 && this._frameCounter % 2 !== 0) {
+    if (this._frameCounter > 2 && this._frameCounter % this.updateStride !== 0) {
       return;
     }
 
