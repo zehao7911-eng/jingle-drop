@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { FestiveAudio } from './audio.js';
 import { getTexturePack, createTwilightEnvMap } from './textures.js';
 import { CinematicPostFX } from './postfx.js';
+import { PlanarReflector } from './reflector.js';
 import {
   createSkyDome,
   createAlpineHorizon,
@@ -9,6 +10,7 @@ import {
   createGiftMesh,
   createCottage,
   createGarlandArchway,
+  createRoadFenceSegment,
   createMarketStall,
   createFloatingBell,
   createGrandTree,
@@ -30,9 +32,9 @@ const FEVER_THRESHOLD = 5;
 const FEVER_DURATION = 7.0;
 const PLAZA_CENTER = new THREE.Vector3(0, 0, -256);
 const ORBIT_RADIUS = 26.5;
-const BEST_SCORE_KEY = 'jingle_drop_best_score_v2';
+const BEST_SCORE_KEY = 'jingle_drop_best_score_v3';
 
-// Winding S-Curve Alpine Valley Centerline (smoothly tapers into straight entry & Grand Plaza!)
+// Winding S-Curve Alpine Valley Centerline
 function getValleyX(z) {
   if (z >= -8 || z <= -222) return 0;
   const u = THREE.MathUtils.clamp((-8 - z) / (222 - 8), 0, 1);
@@ -88,7 +90,7 @@ const resultBest = document.getElementById('result-best');
 const replayBtn = document.getElementById('replay-btn');
 
 // ---------------------------------------------------------------------------
-// Three.js Renderer, HDR Post-Processing Bloom & Environment Reflections
+// Three.js Renderer, HDR Bloom, Real-Time Planar Reflector & Twilight EnvMap
 // ---------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -100,62 +102,73 @@ renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// PostFX performs HDR Bloom + ACES Filmic Tone Mapping + Gamma encoding
 renderer.toneMapping = THREE.NoToneMapping;
 
 const postfx = new CinematicPostFX(renderer);
 postfx.setSize(window.innerWidth, window.innerHeight, dpr);
 
+const reflector = new PlanarReflector(0.09);
+reflector.setSize(window.innerWidth, window.innerHeight);
+
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0b1938, 0.0062);
+scene.fog = new THREE.FogExp2(0x081329, 0.0058);
 scene.environment = createTwilightEnvMap(renderer);
 
 const camera = new THREE.PerspectiveCamera(
   52,
   window.innerWidth / window.innerHeight,
   0.5,
-  650
+  680
 );
 
-// Layered Cinematic Lighting (Deep Crisp Nordic Night + Warm Golden Village Glow Contrast!)
-const hemiLight = new THREE.HemisphereLight(0x6b9ce6, 0x1b2a4a, 0.78);
+// Rich High-Contrast Nordic Twilight Lighting (deep cobalt shadows -> warm amber lanterns POP!)
+const hemiLight = new THREE.HemisphereLight(0x4b74b8, 0x101c38, 0.62);
 scene.add(hemiLight);
 
-const moonDirLight = new THREE.DirectionalLight(0xcbe2ff, 1.38);
-moonDirLight.position.set(32, 58, 28);
+const moonDirLight = new THREE.DirectionalLight(0xaad0ff, 1.25);
+moonDirLight.position.set(34, 60, 28);
 moonDirLight.castShadow = true;
 moonDirLight.shadow.mapSize.set(1024, 1024);
 moonDirLight.shadow.camera.near = 10;
 moonDirLight.shadow.camera.far = 160;
-moonDirLight.shadow.camera.left = -45;
-moonDirLight.shadow.camera.right = 45;
-moonDirLight.shadow.camera.top = 45;
-moonDirLight.shadow.camera.bottom = -45;
+moonDirLight.shadow.camera.left = -46;
+moonDirLight.shadow.camera.right = 46;
+moonDirLight.shadow.camera.top = 46;
+moonDirLight.shadow.camera.bottom = -46;
 moonDirLight.shadow.bias = -0.0005;
 scene.add(moonDirLight);
 scene.add(moonDirLight.target);
 
-// Dynamic golden hearth flash light (jumps to chimney/tree impacts for real snow illumination!)
-const impactLight = new THREE.PointLight(0xffbe4d, 0, 32);
+// Pooled Real Warm Amber PointLights (6 moving physical warm lights bathing snow, fences & cottages!)
+const WARM_POOL_SIZE = 6;
+const warmLightPool = [];
+for (let i = 0; i < WARM_POOL_SIZE; i++) {
+  const pl = new THREE.PointLight(0xff9e3d, 0, 22, 1.6);
+  scene.add(pl);
+  warmLightPool.push(pl);
+}
+const staticLightAnchors = []; // { pos: Vector3, intensity: number }
+
+// Dynamic Golden Impact Flash Light (lights up the entire snow yard on chimney hits!)
+const impactLight = new THREE.PointLight(0xffbd4a, 0, 34);
 scene.add(impactLight);
 
-// Sky Dome + Alpine Mountain Horizon + Crystal Spires
+// Sky Dome + Continuous Heightfield Alpine Mountain Panorama + Crystal Spires
 const sky = createSkyDome();
 scene.add(sky.group);
 scene.add(createAlpineHorizon(-135));
 
-// Audio & Textures
 const audio = new FestiveAudio();
 const texPack = getTexturePack();
 
 // ---------------------------------------------------------------------------
-// Curved Alpine Snowy Terrain, Cobblestone Ribbon & Reflective Frozen Canal!
+// Curved Normal-Mapped Snow Valley, Mirror-Reflective Cobblestone Road & Glacial Ice!
 // ---------------------------------------------------------------------------
 function buildTerrain() {
   const terrainGroup = new THREE.Group();
 
-  // 1. Sculpted Rolling Sparkling Snow Valley sculpted around the curved road!
-  const groundGeo = new THREE.PlaneGeometry(280, 440, 64, 96);
+  // 1. Sculpted Rolling Sparkling Snow Valley
+  const groundGeo = new THREE.PlaneGeometry(310, 460, 72, 108);
   const pos = groundGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const gx = pos.getX(i);
@@ -165,29 +178,28 @@ function buildTerrain() {
     const distFromRoad = Math.abs(gx - centerX);
 
     let elev = 0;
-    if (distFromRoad > 19) {
-      const hill = Math.min((distFromRoad - 19) / 34, 2.0);
-      elev = hill * hill * 8.2 + Math.sin(worldZ * 0.05 + gx * 0.08) * 1.8;
+    if (distFromRoad > 18) {
+      const hill = Math.min((distFromRoad - 18) / 30, 2.2);
+      elev = hill * hill * 8.6 + Math.sin(worldZ * 0.06 + gx * 0.09) * 2.1;
     } else {
-      elev = Math.sin(gx * 0.22 + worldZ * 0.08) * 0.1;
+      elev = Math.sin(gx * 0.24 + worldZ * 0.08) * 0.08;
     }
 
-    // Smooth flat basin around Grand Starlight Square
     const distPlaza = Math.hypot(gx - PLAZA_CENTER.x, worldZ - PLAZA_CENTER.z);
-    if (distPlaza < 34) {
-      elev *= THREE.MathUtils.clamp((distPlaza - 22) / 12, 0, 1);
+    if (distPlaza < 36) {
+      elev *= THREE.MathUtils.clamp((distPlaza - 24) / 12, 0, 1);
     }
     pos.setZ(i, elev);
   }
   groundGeo.computeVertexNormals();
 
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0xeaf2ff,
+    color: 0xdce8fa,
     map: texPack.snow.map,
-    bumpMap: texPack.snow.bumpMap,
-    bumpScale: 0.16,
+    normalMap: texPack.snow.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: texPack.snow.roughnessMap,
-    roughness: 0.78,
+    roughness: 0.76,
     metalness: 0.06
   });
   const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -196,28 +208,27 @@ function buildTerrain() {
   ground.receiveShadow = true;
   terrainGroup.add(ground);
 
-  // 2. Sweeping Curved Frosted Cobblestone Boulevard Ribbon Mesh
-  const roadSegs = 120;
-  const roadHalfW = 4.9;
+  // 2. Real-Time Mirror-Reflective Frosted Cobblestone Boulevard Ribbon!
+  const roadSegs = 128;
+  const roadHalfW = 5.15;
   const roadVerts = [];
   const roadUvs = [];
   const roadIdx = [];
   const zStart = 18;
-  const zEnd = PLAZA_CENTER.z + 18;
+  const zEnd = PLAZA_CENTER.z + 24.2;
 
   for (let i = 0; i <= roadSegs; i++) {
     const u = i / roadSegs;
     const z = THREE.MathUtils.lerp(zStart, zEnd, u);
     const cx = getValleyX(z);
     const slope = getValleySlope(z);
-    // Normal vector perpendicular to road tangent
     const len = Math.hypot(1, slope);
     const nx = 1 / len;
     const nz = slope / len;
 
-    roadVerts.push(cx - nx * roadHalfW, 0.08, z - nz * roadHalfW);
-    roadVerts.push(cx + nx * roadHalfW, 0.08, z + nz * roadHalfW);
-    roadUvs.push(0, u * 1.0, 1, u * 1.0);
+    roadVerts.push(cx - nx * roadHalfW, 0.09, z - nz * roadHalfW);
+    roadVerts.push(cx + nx * roadHalfW, 0.09, z + nz * roadHalfW);
+    roadUvs.push(0, u, 1, u);
 
     if (i < roadSegs) {
       const base = i * 2;
@@ -230,99 +241,105 @@ function buildTerrain() {
   roadGeo.setIndex(roadIdx);
   roadGeo.computeVertexNormals();
 
-  const roadMat = new THREE.MeshStandardMaterial({
-    map: texPack.road.map,
-    bumpMap: texPack.road.bumpMap,
-    bumpScale: 0.14,
-    roughnessMap: texPack.road.roughnessMap,
-    roughness: 0.62,
-    metalness: 0.22,
-    envMapIntensity: 1.45
-  });
+  const roadMat = reflector.createReflectiveRoadMaterial(texPack.road);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
-  roadMesh.receiveShadow = true;
   terrainGroup.add(roadMesh);
+  reflector.registerMesh(roadMesh);
 
-  // 3. Shimmering Reflective Cracked Glacial Ice Ponds & Frostbridge Canal!
-  const iceMat = new THREE.MeshStandardMaterial({
-    color: 0xbceeff,
+  // 3. Real-Time Mirror-Reflective Cracked Glacial Ice Ponds & Grand Starlight Square Lake!
+  const pondIceMat = reflector.createReflectiveIceMaterial({
     map: texPack.ice.map,
-    bumpMap: texPack.ice.bumpMap,
-    bumpScale: 0.08,
-    roughness: 0.1,
-    metalness: 0.42,
-    envMapIntensity: 2.1,
-    transparent: true,
-    opacity: 0.92
+    normalMap: texPack.ice.normalMap,
+    repeatScale: 2.2
   });
 
-  // Reflective frozen skating pond flanking Frostbridge Market (Act 2!)
-  const pondA = new THREE.Mesh(new THREE.CircleGeometry(14, 32), iceMat);
+  const pondA = new THREE.Mesh(new THREE.CircleGeometry(14.5, 36), pondIceMat);
   pondA.rotation.x = -Math.PI / 2;
-  pondA.scale.set(0.85, 1.8, 1);
+  pondA.scale.set(0.85, 1.75, 1);
   pondA.position.set(getValleyX(-138) - 18.5, 0.09, -138);
-  pondA.receiveShadow = true;
   terrainGroup.add(pondA);
+  reflector.registerMesh(pondA);
 
-  const pondB = new THREE.Mesh(new THREE.CircleGeometry(12, 32), iceMat);
+  const pondB = new THREE.Mesh(new THREE.CircleGeometry(12.5, 36), pondIceMat);
   pondB.rotation.x = -Math.PI / 2;
   pondB.scale.set(0.8, 1.65, 1);
   pondB.position.set(getValleyX(-186) + 19.5, 0.09, -186);
-  pondB.receiveShadow = true;
   terrainGroup.add(pondB);
+  reflector.registerMesh(pondB);
 
-  // Grand Town Square Mirror-Icy Ring + Festive Plaza Paving
-  const plazaIceRing = new THREE.Mesh(new THREE.RingGeometry(11.2, 23.2, 48), iceMat);
+  const plazaIceMat = reflector.createReflectiveIceMaterial({
+    map: texPack.ice.map,
+    normalMap: texPack.ice.normalMap,
+    repeatScale: 3.4
+  });
+  const plazaIceRing = new THREE.Mesh(new THREE.RingGeometry(10.8, 24.0, 56), plazaIceMat);
   plazaIceRing.rotation.x = -Math.PI / 2;
   plazaIceRing.position.set(PLAZA_CENTER.x, 0.09, PLAZA_CENTER.z);
-  plazaIceRing.receiveShadow = true;
   terrainGroup.add(plazaIceRing);
+  reflector.registerMesh(plazaIceRing);
 
   const plazaRim = new THREE.Mesh(
-    new THREE.RingGeometry(23.0, 24.8, 48),
-    new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.72 })
+    new THREE.RingGeometry(23.8, 25.8, 56),
+    new THREE.MeshStandardMaterial({ color: 0xecf4ff, roughness: 0.72 })
   );
   plazaRim.rotation.x = -Math.PI / 2;
   plazaRim.position.set(PLAZA_CENTER.x, 0.1, PLAZA_CENTER.z);
   terrainGroup.add(plazaRim);
 
-  // 4. Overhead Glowing Festive Garland Archways spanning the curved valley road!
+  // 4. Overhead Glowing Garland Archways with Real Warm Light Anchors!
   const archZs = [-16, -68, -118, -170, -220];
   archZs.forEach((az) => {
     const cx = getValleyX(az);
     const yaw = Math.atan(getValleySlope(az));
-    const arch = createGarlandArchway(11.8, 10.6);
+    const arch = createGarlandArchway(12.2, 10.8);
     arch.position.set(cx, 0, az);
     arch.rotation.y = yaw;
     terrainGroup.add(arch);
+    staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.6, az), intensity: 6.5 });
   });
 
-  // 5. Candy-Cane Streetlamps, Cozy Market Stalls & Layered Pine Forests along the curve!
-  for (let z = 10; z >= -226; z -= 12) {
+  // 5. Dense Forested Valley, Candy Lampposts, Snow-Capped Wooden Railings & Market Stalls!
+  for (let z = 12; z >= -226; z -= 11) {
     const cx = getValleyX(z);
     const yaw = Math.atan(getValleySlope(z));
 
-    // Alternating glowing candy-cane lamps
-    if (z <= -6 && z >= -218 && Math.abs(z) % 24 < 12) {
+    // Alternating ornate lamppost + warm physical light anchor
+    if (z <= -4 && z >= -220 && Math.abs(z) % 22 < 11) {
       const lampL = createCandyLamp();
-      lampL.position.set(cx - 5.8, 0, z);
+      lampL.position.set(cx - 5.9, 0, z);
       lampL.rotation.y = yaw;
       terrainGroup.add(lampL);
+      staticLightAnchors.push({ pos: new THREE.Vector3(cx - 5.0, 4.2, z), intensity: 5.5 });
 
       const lampR = createCandyLamp();
-      lampR.position.set(cx + 5.8, 0, z - 6);
+      lampR.position.set(cx + 5.9, 0, z - 5.5);
       lampR.rotation.y = yaw + Math.PI;
       terrainGroup.add(lampR);
+      staticLightAnchors.push({ pos: new THREE.Vector3(cx + 5.0, 4.2, z - 5.5), intensity: 5.5 });
     }
 
-    // Lush layered snowy pine forests flanking both valley slopes
+    // Snow-capped rustic roadside wooden railings hugging the curves!
+    if (z <= -8 && z >= -214 && Math.abs(z) % 22 >= 11) {
+      [-1, 1].forEach((side) => {
+        const fence = createRoadFenceSegment(6.4);
+        fence.position.set(cx + side * 5.6, 0, z);
+        fence.rotation.y = yaw;
+        terrainGroup.add(fence);
+      });
+    }
+
+    // Lush Dense Multi-Row Sculpted Evergreen Fir Forest Walls hugging both valley hills!
     [-1, 1].forEach((side) => {
-      for (let k = 0; k < 3; k++) {
-        const px = cx + side * (17.5 + k * 8.2 + ((Math.abs(z * 13 + k * 7) % 10) * 0.55));
-        const pz = z + ((k * 5 + side * 3) % 7);
-        const pScale = 1.0 + ((Math.abs(z * 7 + k * 19) % 10) * 0.13);
-        const pine = createPineTree(pScale);
-        pine.position.set(px, 0, pz);
+      for (let k = 0; k < 4; k++) {
+        const px = cx + side * (16.5 + k * 7.8 + ((Math.abs(z * 13 + k * 7) % 10) * 0.55));
+        const pz = z + ((k * 4.5 + side * 3.2) % 8);
+        const pScale = 1.0 + ((Math.abs(z * 7 + k * 19) % 10) * 0.14);
+        const decorated = k === 0 && (Math.abs(z) % 22 < 11);
+        const pine = createPineTree(pScale, decorated);
+        // Elevate outer hillside pines organically with the slope!
+        const dist = Math.abs(px - cx);
+        const hillY = dist > 18 ? Math.pow(Math.min((dist - 18) / 30, 2.2), 2) * 8.2 : 0;
+        pine.position.set(px, Math.max(0, hillY - 0.35), pz);
         terrainGroup.add(pine);
       }
     });
@@ -330,41 +347,44 @@ function buildTerrain() {
 
   // Cozy Market Stalls nestled in Frostbridge Market (Act 2)
   const stallSpecs = [
-    { z: -102, side: 1 },
-    { z: -132, side: -1 },
+    { z: -100, side: 1 },
+    { z: -130, side: -1 },
     { z: -162, side: 1 },
     { z: -194, side: -1 }
   ];
   stallSpecs.forEach((st, i) => {
     const stall = createMarketStall(i);
     const cx = getValleyX(st.z);
-    stall.position.set(cx + st.side * 8.4, 0, st.z);
+    stall.position.set(cx + st.side * 8.6, 0, st.z);
     stall.rotation.y = st.side > 0 ? -Math.PI * 0.52 : Math.PI * 0.52;
     terrainGroup.add(stall);
+    staticLightAnchors.push({ pos: new THREE.Vector3(cx + st.side * 8.2, 2.8, st.z), intensity: 4.5 });
   });
 
-  // Lush double pine forest ring framing the Grand Starlight Square
-  for (let ring = 0; ring < 2; ring++) {
-    const count = ring === 0 ? 24 : 32;
+  // Lush triple pine forest amphitheater framing the Grand Starlight Square & hillside!
+  for (let ring = 0; ring < 3; ring++) {
+    const count = ring === 0 ? 24 : ring === 1 ? 34 : 40;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ring * 0.14;
-      const r = (ring === 0 ? 33 : 48) + (i % 3) * 4.5;
+      const r = (ring === 0 ? 32 : ring === 1 ? 45 : 60) + (i % 3) * 4.2;
       const px = PLAZA_CENTER.x + Math.cos(a) * r;
       const pz = PLAZA_CENTER.z + Math.sin(a) * r;
       if (pz > PLAZA_CENTER.z + 21 && Math.abs(px) < 14) continue;
-      const pine = createPineTree((ring === 0 ? 1.35 : 1.9) + (i % 3) * 0.28);
-      pine.position.set(px, 0, pz);
+      const pine = createPineTree((ring === 0 ? 1.35 : ring === 1 ? 1.9 : 2.3) + (i % 3) * 0.25, ring === 0 && i % 3 === 0);
+      const distFromCenter = Math.hypot(px - PLAZA_CENTER.x, pz - PLAZA_CENTER.z);
+      const slopeLift = distFromCenter > 36 ? Math.min((distFromCenter - 36) * 0.22, 7.5) : 0;
+      pine.position.set(px, slopeLift, pz);
       terrainGroup.add(pine);
     }
   }
 
   // Cheerful roadside snowmen
   const snowmanSpots = [
-    [-6.5, -14, 0.5],
-    [6.5, -42, -0.6],
-    [-6.6, -86, 0.4],
-    [6.6, -142, -0.45],
-    [-6.6, -188, 0.5],
+    [-6.6, -14, 0.5],
+    [6.6, -42, -0.6],
+    [-6.7, -86, 0.4],
+    [6.7, -142, -0.45],
+    [-6.7, -188, 0.5],
     [-13.5, PLAZA_CENTER.z + 18, 0.4],
     [13.5, PLAZA_CENTER.z + 18, -0.4]
   ];
@@ -380,7 +400,7 @@ function buildTerrain() {
 buildTerrain();
 
 // ---------------------------------------------------------------------------
-// 3-Depth Cinematic Bokeh Snowfall System!
+// 3-Depth Cinematic Bokeh Snowfall System
 // ---------------------------------------------------------------------------
 function createSnowLayer(count, size, speedBase, spread, spriteMap, opacity) {
   const positions = new Float32Array(count * 3);
@@ -406,12 +426,11 @@ function createSnowLayer(count, size, speedBase, spread, spriteMap, opacity) {
     })
   );
   scene.add(points);
-  return { geo, speeds, count, spread };
+  return { points, geo, speeds, count, spread };
 }
 
-const snowMid = createSnowLayer(560, 0.65, 2.5, 92, texPack.snowSprite, 0.85);
-// Large soft foreground lens-bokeh snow orbs!
-const snowBokeh = createSnowLayer(95, 2.4, 3.6, 52, texPack.bokehSnowSprite, 0.42);
+const snowMid = createSnowLayer(520, 0.62, 2.5, 92, texPack.snowSprite, 0.85);
+const snowBokeh = createSnowLayer(85, 2.35, 3.6, 52, texPack.bokehSnowSprite, 0.4);
 
 // ---------------------------------------------------------------------------
 // Sleigh Rig & Luminous Aim Visualizer
@@ -457,14 +476,14 @@ const state = {
   camMode: 'action', // 'action' | 'wide'
   throwCooldown: 0,
   throwAnim: 0,
-  sleighPos: new THREE.Vector3(0, 11.4, 6.5),
+  sleighPos: new THREE.Vector3(0, 11.2, 6.2),
   sleighYaw: 0,
   sleighBank: 0,
   orbitAngle: Math.PI * 0.5,
   inOrbit: false,
-  pointerNdc: new THREE.Vector2(0.14, -0.06),
+  pointerNdc: new THREE.Vector2(0.15, -0.06),
   hasPointerMoved: false,
-  aimTargetPos: new THREE.Vector3(7.4, 6.2, -22),
+  aimTargetPos: new THREE.Vector3(8.5, 6.6, -22),
   lockedTarget: null,
   hintHidden: false,
   paletteCounter: 0,
@@ -477,7 +496,7 @@ const tmpV1 = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 const tmpProj = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
-const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -4.2);
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -4.5);
 
 // ---------------------------------------------------------------------------
 // Build Choreographed 3-Act Curved Alpine Village
@@ -493,28 +512,27 @@ function buildVillage() {
   particles = [];
   shockwaves = [];
 
-  // Offset relative to the winding curve centerline getValleyX(z)!
   const curveLayout = [
-    // Act 1: Pine Valley (z = -22 to -98)
-    { type: 'standard', side: 1, offset: 8.6, z: -22 }, // Welcome target!
-    { type: 'standard', side: -1, offset: 9.6, z: -36 },
-    { type: 'standard', side: 1, offset: 9.8, z: -50 },
-    { type: 'vip', side: -1, offset: 10.2, z: -63 },
-    { type: 'standard', side: 1, offset: 9.6, z: -76 },
-    { type: 'standard', side: -1, offset: 9.8, z: -90 },
+    // Act 1: Pine Valley
+    { type: 'standard', side: 1, offset: 9.2, z: -22 },
+    { type: 'standard', side: -1, offset: 9.8, z: -36 },
+    { type: 'standard', side: 1, offset: 10.0, z: -50 },
+    { type: 'vip', side: -1, offset: 10.6, z: -63 },
+    { type: 'standard', side: 1, offset: 9.8, z: -76 },
+    { type: 'standard', side: -1, offset: 10.0, z: -90 },
 
-    // Act 2: Frostbridge Market (paired alpine chalets, VIPs & sneaky Gremlin lids!)
-    { type: 'gremlin', side: -1, offset: 9.8, z: -108 },
-    { type: 'standard', side: 1, offset: 10.2, z: -115 },
-    { type: 'vip', side: 1, offset: 10.4, z: -131 },
-    { type: 'standard', side: -1, offset: 9.8, z: -140 },
-    { type: 'gremlin', side: 1, offset: 9.8, z: -154 },
-    { type: 'standard', side: -1, offset: 10.0, z: -162 },
-    { type: 'vip', side: -1, offset: 10.4, z: -176 },
-    { type: 'gremlin', side: 1, offset: 10.0, z: -183 },
-    { type: 'standard', side: -1, offset: 9.8, z: -198 },
-    { type: 'vip', side: 1, offset: 10.4, z: -206 },
-    { type: 'gremlin', side: -1, offset: 10.0, z: -218 }
+    // Act 2: Frostbridge Market
+    { type: 'gremlin', side: -1, offset: 10.0, z: -108 },
+    { type: 'standard', side: 1, offset: 10.4, z: -115 },
+    { type: 'vip', side: 1, offset: 10.6, z: -131 },
+    { type: 'standard', side: -1, offset: 10.0, z: -140 },
+    { type: 'gremlin', side: 1, offset: 10.0, z: -154 },
+    { type: 'standard', side: -1, offset: 10.2, z: -162 },
+    { type: 'vip', side: -1, offset: 10.6, z: -176 },
+    { type: 'gremlin', side: 1, offset: 10.2, z: -183 },
+    { type: 'standard', side: -1, offset: 10.0, z: -198 },
+    { type: 'vip', side: 1, offset: 10.6, z: -206 },
+    { type: 'gremlin', side: -1, offset: 10.2, z: -218 }
   ];
 
   curveLayout.forEach((cfg, idx) => {
@@ -525,7 +543,7 @@ function buildVillage() {
       type: cfg.type,
       x: cx + cfg.side * cfg.offset,
       z: cfg.z,
-      rotY: roadYaw + (cfg.side > 0 ? -0.85 : 0.85),
+      rotY: roadYaw + (cfg.side > 0 ? -0.88 : 0.88),
       paletteIdx: idx
     });
     cottage.group.updateMatrixWorld(true);
@@ -534,12 +552,12 @@ function buildVillage() {
     cottages.push(cottage);
   });
 
-  // Act 3: 4 Grand Plaza VIP Chalets ringing the Cathedral Christmas Tree!
+  // Act 3: 4 Grand Plaza VIP Clocktower Chalets ringing the Frozen Lake & Cathedral Tree!
   const plazaChalets = [
-    { x: -17.5, z: PLAZA_CENTER.z + 13.5, rotY: 0.68 },
-    { x: 17.5, z: PLAZA_CENTER.z + 13.5, rotY: -0.68 },
-    { x: 17.8, z: PLAZA_CENTER.z - 13.5, rotY: -2.45 },
-    { x: -17.8, z: PLAZA_CENTER.z - 13.5, rotY: 2.45 }
+    { x: -18.5, z: PLAZA_CENTER.z + 14.5, rotY: 0.68 },
+    { x: 18.5, z: PLAZA_CENTER.z + 14.5, rotY: -0.68 },
+    { x: 18.8, z: PLAZA_CENTER.z - 14.5, rotY: -2.45 },
+    { x: -18.8, z: PLAZA_CENTER.z - 14.5, rotY: 2.45 }
   ];
   plazaChalets.forEach((p, k) => {
     const idx = curveLayout.length + k;
@@ -557,13 +575,13 @@ function buildVillage() {
     cottages.push(cottage);
   });
 
-  // Floating Golden Jingle Bells hovering along the winding valley & orbiting Grand Square!
+  // Floating Golden Jingle Bells
   const bellSpecs = [
-    [getValleyX(-72), 11.2, -72],
-    [getValleyX(-146), 11.5, -146],
-    [getValleyX(-192), 11.5, -192],
-    [14.2, 13.5, PLAZA_CENTER.z],
-    [-14.2, 13.5, PLAZA_CENTER.z]
+    [getValleyX(-72), 11.4, -72],
+    [getValleyX(-146), 11.6, -146],
+    [getValleyX(-192), 11.6, -192],
+    [14.6, 13.8, PLAZA_CENTER.z],
+    [-14.6, 13.8, PLAZA_CENTER.z]
   ];
   bellSpecs.forEach(([bx, by, bz], idx) => {
     const bell = createFloatingBell(idx, bx, by, bz);
@@ -573,6 +591,43 @@ function buildVillage() {
 
   grandTree = createGrandTree(PLAZA_CENTER.x, PLAZA_CENTER.z);
   worldGroup.add(grandTree.group);
+}
+
+// Assign the 6 physical warm amber PointLights to the nearest lamps & awakened cottages around Santa!
+function updateWarmLightPool() {
+  const sx = state.sleighPos.x;
+  const sz = state.sleighPos.z - 10;
+  const candidates = [];
+
+  for (let i = 0; i < staticLightAnchors.length; i++) {
+    const a = staticLightAnchors[i];
+    const d2 = (a.pos.x - sx) * (a.pos.x - sx) + (a.pos.z - sz) * (a.pos.z - sz);
+    if (d2 < 2400) candidates.push({ pos: a.pos, intensity: a.intensity, d2 });
+  }
+  for (let i = 0; i < cottages.length; i++) {
+    const c = cottages[i];
+    if (!c.delivered) continue;
+    const p = c.group.position;
+    const d2 = (p.x - sx) * (p.x - sx) + (p.z - sz) * (p.z - sz);
+    if (d2 < 2200) {
+      candidates.push({
+        pos: tmpV2.set(p.x, 3.5, p.z).clone(),
+        intensity: 8.5,
+        d2: d2 * 0.72 // Prioritize lit cottages so awakened houses bathe snow in warm hearth glow!
+      });
+    }
+  }
+
+  candidates.sort((a, b) => a.d2 - b.d2);
+  for (let i = 0; i < WARM_POOL_SIZE; i++) {
+    const pl = warmLightPool[i];
+    if (i < candidates.length) {
+      pl.position.copy(candidates[i].pos);
+      pl.intensity = candidates[i].intensity;
+    } else {
+      pl.intensity = 0;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -643,7 +698,7 @@ function pulseComboBadge() {
 }
 
 // ---------------------------------------------------------------------------
-// Luminous Additive Sprite Particles, Confetti, Shockwaves & 3D Fireworks!
+// Luminous Sprite Particles, Hearth Bursts, Shockwaves & 3D Fireworks
 // ---------------------------------------------------------------------------
 const CONFETTI_COLORS = [0xff4d64, 0xffdf66, 0x3ef5a8, 0x66d4ff, 0xf472ff, 0xffffff];
 
@@ -685,7 +740,7 @@ function spawnConfettiBurst(origin, count = 20, speedScale = 1, goldOnly = false
       ),
       {
         color: col,
-        scale: (0.75 + Math.random() * 0.65) * speedScale,
+        scale: (0.72 + Math.random() * 0.6) * speedScale,
         life: 0.72 + Math.random() * 0.42,
         gravity: 13.5,
         sprite: i % 3 === 0 ? texPack.warmGlowSprite : texPack.starSparkSprite
@@ -715,15 +770,15 @@ function spawnSnowPuff(origin) {
   }
 }
 
-function spawnTrailSpark(origin, color = 0xffe478, scale = 0.85, sprite = texPack.starSparkSprite) {
+function spawnTrailSpark(origin, color = 0xffe478, scale = 0.72, sprite = texPack.starSparkSprite) {
   spawnSpriteParticle(
     origin,
     new THREE.Vector3(
-      (Math.random() - 0.5) * 1.1,
-      0.35 + Math.random() * 0.9,
-      (Math.random() - 0.5) * 1.1
+      (Math.random() - 0.5) * 1.0,
+      0.32 + Math.random() * 0.85,
+      (Math.random() - 0.5) * 1.0
     ),
-    { color, scale, life: 0.4, gravity: 0.6, sprite }
+    { color, scale, life: 0.38, gravity: 0.6, sprite }
   );
 }
 
@@ -744,25 +799,24 @@ function spawnShockwave(origin, color = 0xffe066, maxRadius = 6.8) {
   shockwaves.push({ mesh, mat, age: 0, duration: 0.54, maxRadius });
 }
 
-function triggerImpactFlash(worldPos, colorHex = 0xffbe4d, intensity = 12, shake = 0.14) {
+function triggerImpactFlash(worldPos, colorHex = 0xffbe4d, intensity = 14, shake = 0.14) {
   impactLight.position.copy(worldPos);
   impactLight.position.y += 2.2;
   impactLight.color.setHex(colorHex);
   impactLight.intensity = intensity;
   state.shakeIntensity = Math.max(state.shakeIntensity, shake);
-  if (intensity >= 14) {
-    state.flashIntensity = Math.max(state.flashIntensity, 0.72);
+  if (intensity >= 16) {
+    state.flashIntensity = Math.max(state.flashIntensity, 0.65);
   }
 }
 
 function spawnFirework(origin) {
   audio.playFirework();
   const baseCol = CONFETTI_COLORS[Math.floor(Math.random() * (CONFETTI_COLORS.length - 1))];
-  // Bright firework flash core
   spawnSpriteParticle(origin, new THREE.Vector3(0, 0.5, 0), {
     color: 0xffffff,
-    scale: 6.5,
-    life: 0.28,
+    scale: 6.2,
+    life: 0.26,
     gravity: 0,
     sprite: texPack.warmGlowSprite
   });
@@ -913,7 +967,7 @@ function updateAimVisualizerGeometry() {
   const count = aimViz.dots.length;
   const flowPhase = (state.elapsed * 2.2) % 1;
   for (let i = 0; i < count; i++) {
-    const u = ((i + flowPhase) / count);
+    const u = (i + flowPhase) / count;
     const t = u * flightTime;
     const dot = aimViz.dots[i];
     dot.position.set(
@@ -922,7 +976,7 @@ function updateAimVisualizerGeometry() {
       start.z + vel.z * t
     );
     dot.material.color.setHex(arcColor);
-    const sz = 0.65 + Math.sin(u * Math.PI) * 0.55;
+    const sz = 0.62 + Math.sin(u * Math.PI) * 0.5;
     dot.scale.set(sz, sz, 1);
   }
 
@@ -1029,8 +1083,8 @@ function awardComboAndFever(isSpecial = false) {
       state.feverCharge = 0;
       state.feverTimer = FEVER_DURATION;
       audio.playFeverStart();
-      triggerImpactFlash(state.sleighPos, 0xffd466, 18, 0.28);
-      spawnConfettiBurst(state.sleighPos.clone().add(new THREE.Vector3(0, 1, -2)), 30, 1.3, true);
+      triggerImpactFlash(state.sleighPos, 0xffd466, 18, 0.24);
+      spawnConfettiBurst(state.sleighPos.clone().add(new THREE.Vector3(0, 1, -2)), 26, 1.25, true);
     }
   }
 }
@@ -1057,11 +1111,13 @@ function deliverToCottage(cottage, isBonus = false) {
   cottage.bounceTime = 1.0;
   cottage.beaconGroup.visible = false;
 
-  // Wake up the cottage with glowing HDR amber windows, twinkling eave lights & warm porch glow!
-  cottage.windowMat.color.setHex(0xffe9a6);
-  cottage.windowMat.emissive.setHex(0xffb338);
-  cottage.windowMat.emissiveIntensity = 3.0;
-  cottage.porchGlow.material.opacity = 0.68;
+  // Snap cottage windows into illustrated warm hearth interiors with indoor Christmas trees!
+  cottage.windowMat.map = texPack.windows.lit;
+  cottage.windowMat.emissiveMap = texPack.windows.lit;
+  cottage.windowMat.emissive.setHex(0xffb844);
+  cottage.windowMat.emissiveIntensity = 2.6;
+  cottage.windowMat.needsUpdate = true;
+  cottage.porchGlow.material.opacity = 0.72;
 
   cottage.fairyLights.forEach((fl) => {
     fl.mat.color.setHex(fl.color);
@@ -1083,8 +1139,8 @@ function deliverToCottage(cottage, isBonus = false) {
   state.score += pts;
 
   audio.playHit(state.combo, isVip);
-  triggerImpactFlash(cottage.chimneyWorldPos, isVip ? 0xffd466 : 0xffb347, isVip ? 16 : 11, isVip ? 0.22 : 0.12);
-  spawnConfettiBurst(cottage.chimneyWorldPos, isVip ? 28 : 20, isVip ? 1.25 : 1.0, isVip);
+  triggerImpactFlash(cottage.chimneyWorldPos, isVip ? 0xffd466 : 0xffb347, isVip ? 16 : 12, isVip ? 0.2 : 0.11);
+  spawnConfettiBurst(cottage.chimneyWorldPos, isVip ? 26 : 18, isVip ? 1.2 : 1.0, isVip);
   spawnShockwave(cottage.chimneyWorldPos, isVip ? 0xffe066 : 0x52ffbc, isVip ? 8.6 : 5.8);
 
   const label = isVip
@@ -1110,8 +1166,8 @@ function hitFloatingBell(bell) {
   state.score += pts;
 
   audio.playBellShockwave();
-  triggerImpactFlash(bell.group.position, 0xffe875, 18, 0.28);
-  spawnConfettiBurst(bell.group.position, 34, 1.35, true);
+  triggerImpactFlash(bell.group.position, 0xffe875, 18, 0.25);
+  spawnConfettiBurst(bell.group.position, 32, 1.3, true);
   spawnShockwave(bell.group.position, 0xfff085, 14.5);
   spawnWorldPopup(bell.group.position, `+${pts} JINGLE BLAST!`, 'bell');
 
@@ -1136,7 +1192,7 @@ function hitGrandTreeStar() {
       m.emissiveIntensity = 3.2;
     });
     grandTree.litTierCount++;
-    grandTree.treeLight.intensity = 3.2 + grandTree.litTierCount * 1.2;
+    grandTree.treeLight.intensity = 4.5 + grandTree.litTierCount * 1.4;
   }
 
   const allLit = grandTree.litTierCount >= grandTree.tiers.length;
@@ -1144,8 +1200,8 @@ function hitGrandTreeStar() {
   state.score += pts;
 
   audio.playGrandTreeHit(grandTree.litTierCount);
-  triggerImpactFlash(grandTree.starWorldPos, 0xffe066, 20, 0.28);
-  spawnConfettiBurst(grandTree.starWorldPos, 32, 1.35, true);
+  triggerImpactFlash(grandTree.starWorldPos, 0xffe066, 20, 0.25);
+  spawnConfettiBurst(grandTree.starWorldPos, 30, 1.3, true);
   spawnShockwave(grandTree.starWorldPos, 0xffe875, 12.5);
 
   for (let i = 0; i < 2; i++) {
@@ -1175,11 +1231,11 @@ function updateGifts(dt) {
     g.mesh.rotation.y += g.spin.y * dt;
     g.mesh.rotation.z += g.spin.z * dt;
 
-    if (Math.random() < 0.8) {
+    if (Math.random() < 0.78) {
       spawnTrailSpark(
         g.pos,
         g.isFever ? CONFETTI_COLORS[i % CONFETTI_COLORS.length] : 0xffe478,
-        g.isFever ? 1.1 : 0.72
+        g.isFever ? 0.98 : 0.68
       );
     }
 
@@ -1209,12 +1265,9 @@ function updateGifts(dt) {
     if (!resolved) {
       for (const c of cottages) {
         if (c.delivered) continue;
-        const horiz = Math.hypot(
-          g.pos.x - c.chimneyWorldPos.x,
-          g.pos.z - c.chimneyWorldPos.z
-        );
+        const horiz = Math.hypot(g.pos.x - c.chimneyWorldPos.x, g.pos.z - c.chimneyWorldPos.z);
         const dy = g.pos.y - c.chimneyWorldPos.y;
-        if (horiz <= c.hitRadius && dy <= 2.0 && dy >= -1.8) {
+        if (horiz <= c.hitRadius && dy <= 2.1 && dy >= -1.8) {
           if (c.type === 'gremlin' && !c.isOpen && !g.isBonus) {
             g.bounced = true;
             g.vel.set((Math.random() - 0.5) * 8, 10.5, 6);
@@ -1262,7 +1315,7 @@ function updateWorldEntities(dt) {
         c.chimneyTopLocal.z + Math.cos(p * 4 + c.id) * 0.25
       );
       sp.mesh.scale.setScalar(0.55 + p * 1.5);
-      sp.mesh.material.opacity = (1 - p) * (c.delivered ? 0.5 : 0.32);
+      sp.mesh.material.opacity = (1 - p) * (c.delivered ? 0.48 : 0.3);
     });
 
     if (c.type === 'gremlin' && !c.delivered && c.lidPivot && c.gremlinHead) {
@@ -1308,15 +1361,14 @@ function updateWorldEntities(dt) {
     b.group.position.y = b.basePos.y + Math.sin(state.elapsed * 2.2 + b.phase) * 0.85;
     if (b.basePos.z === PLAZA_CENTER.z) {
       const ang = state.elapsed * 0.55 + b.phase;
-      b.group.position.x = PLAZA_CENTER.x + Math.cos(ang) * 14.2;
-      b.group.position.z = PLAZA_CENTER.z + Math.sin(ang) * 14.2;
+      b.group.position.x = PLAZA_CENTER.x + Math.cos(ang) * 14.6;
+      b.group.position.z = PLAZA_CENTER.z + Math.sin(ang) * 14.6;
     } else {
       b.group.position.x = b.basePos.x + Math.sin(state.elapsed * 1.4 + b.phase) * 2.2;
     }
     b.group.rotation.y += dt * 1.2;
     b.aura.rotation.x = state.elapsed * 1.8;
     b.aura.rotation.y = state.elapsed * 1.3;
-    // Prevent close passing floating bells from occluding the camera lens!
     b.group.visible = b.group.position.distanceTo(camera.position) > 9.5;
   }
 
@@ -1325,11 +1377,9 @@ function updateWorldEntities(dt) {
     grandTree.star.rotation.y += dt * 1.5;
     grandTree.starRing.rotation.y -= dt * 1.2;
     grandTree.starRing.rotation.x = Math.sin(state.elapsed * 2) * 0.35;
-    const sc = 1 + Math.sin(state.elapsed * 4.5) * 0.08;
-    grandTree.star.scale.setScalar(sc);
+    grandTree.star.scale.setScalar(1 + Math.sin(state.elapsed * 4.5) * 0.08);
   }
 
-  // Update additive sprite particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
@@ -1360,7 +1410,6 @@ function updateWorldEntities(dt) {
     sw.mat.opacity = (1 - u) * 0.9;
   }
 
-  // Decay dynamic impact light, screen flash & micro camera shake
   impactLight.intensity = THREE.MathUtils.lerp(impactLight.intensity, 0, dt * 7.5);
   state.flashIntensity = Math.max(0, state.flashIntensity - dt * 2.8);
   state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 1.4);
@@ -1368,10 +1417,9 @@ function updateWorldEntities(dt) {
 
 function updateSleighAndCamera(dt) {
   const isFever = state.feverTimer > 0;
-  const hoverBob = Math.sin(state.elapsed * 3.1) * 0.3;
+  const hoverBob = Math.sin(state.elapsed * 3.1) * 0.28;
   const isWideCam = state.camMode === 'wide';
 
-  // Smooth FOV surge during Overdrive + portrait mobile boost
   const isPortrait = window.innerWidth < window.innerHeight;
   const baseFov = isPortrait ? 64 : isWideCam ? 58 : 52;
   const desiredFov = baseFov + state.feverBlend * 8.5;
@@ -1388,12 +1436,13 @@ function updateSleighAndCamera(dt) {
     sleigh.root.position.copy(state.sleighPos);
     sleigh.root.rotation.set(0.04, state.sleighYaw, state.sleighBank);
 
+    // Lower cinematic angle showcases reflections across the glossy wet cobblestone street!
     camera.position.set(
-      state.sleighPos.x * 0.5 - 1.4,
-      state.sleighPos.y + (isWideCam ? 7.5 : 5.4),
-      state.sleighPos.z + (isWideCam ? 13.5 : 10.6)
+      state.sleighPos.x * 0.5 - 1.5,
+      state.sleighPos.y + (isWideCam ? 7.2 : 4.8),
+      state.sleighPos.z + (isWideCam ? 13.6 : 10.8)
     );
-    camera.lookAt(state.sleighPos.x * 0.35 + 1.4, 6.4, state.sleighPos.z - 28);
+    camera.lookAt(state.sleighPos.x * 0.35 + 1.2, 6.0, state.sleighPos.z - 29);
   } else if (state.mode === 'PLAYING') {
     state.runTime += dt;
 
@@ -1437,22 +1486,21 @@ function updateSleighAndCamera(dt) {
       sleigh.root.position.copy(state.sleighPos);
       sleigh.root.rotation.set(0.03, state.sleighYaw, state.sleighBank);
 
-      // Chase camera follows the curved valley smoothly behind the sleigh!
-      const camBack = isWideCam ? 13.8 : 10.8;
-      const camHeight = isWideCam ? 7.8 : 5.6;
+      const camBack = isWideCam ? 13.8 : 11.0;
+      const camHeight = isWideCam ? 7.5 : 5.0;
       const behindX = getValleyX(targetZ + camBack) + (state.sleighPos.x - curveX) * 0.45;
-      const lookZ = targetZ - 28;
+      const lookZ = targetZ - 29;
       const lookX = getValleyX(lookZ) * 0.72 + state.sleighPos.x * 0.28;
 
       camera.position.lerp(tmpV1.set(behindX, state.sleighPos.y + camHeight, targetZ + camBack), dt * 6);
-      camera.lookAt(lookX, 6.2, lookZ);
+      camera.lookAt(lookX, 6.0, lookZ);
     } else {
       state.orbitAngle -= dt * 0.42;
       const tx = PLAZA_CENTER.x + Math.cos(state.orbitAngle) * ORBIT_RADIUS;
       const tz = PLAZA_CENTER.z + Math.sin(state.orbitAngle) * ORBIT_RADIUS;
       state.sleighPos.x = THREE.MathUtils.lerp(state.sleighPos.x, tx, dt * 4.5);
       state.sleighPos.z = THREE.MathUtils.lerp(state.sleighPos.z, tz, dt * 4.5);
-      state.sleighPos.y = THREE.MathUtils.lerp(state.sleighPos.y, 14.6 + hoverBob, dt * 3.5);
+      state.sleighPos.y = THREE.MathUtils.lerp(state.sleighPos.y, 14.5 + hoverBob, dt * 3.5);
 
       const tangentX = Math.sin(state.orbitAngle);
       const tangentZ = -Math.cos(state.orbitAngle);
@@ -1461,12 +1509,12 @@ function updateSleighAndCamera(dt) {
       sleigh.root.position.copy(state.sleighPos);
       sleigh.root.rotation.set(0.03, desiredYaw, 0.16);
 
-      const camR = ORBIT_RADIUS + (isWideCam ? 19.5 : 16.5);
+      const camR = ORBIT_RADIUS + (isWideCam ? 20.0 : 17.0);
       const camAng = state.orbitAngle + 0.25;
       const cx = PLAZA_CENTER.x + Math.cos(camAng) * camR;
       const cz = PLAZA_CENTER.z + Math.sin(camAng) * camR;
-      camera.position.lerp(tmpV1.set(cx, isWideCam ? 22.8 : 20.6, cz), dt * 4.2);
-      camera.lookAt(PLAZA_CENTER.x, 11.4, PLAZA_CENTER.z);
+      camera.position.lerp(tmpV1.set(cx, isWideCam ? 22.0 : 19.6, cz), dt * 4.2);
+      camera.lookAt(PLAZA_CENTER.x, 10.6, PLAZA_CENTER.z);
     }
 
     if (state.act === 3) {
@@ -1487,7 +1535,7 @@ function updateSleighAndCamera(dt) {
     const r = ORBIT_RADIUS + 2;
     state.sleighPos.set(
       PLAZA_CENTER.x + Math.cos(state.orbitAngle) * r,
-      17.4 + hoverBob,
+      17.2 + hoverBob,
       PLAZA_CENTER.z + Math.sin(state.orbitAngle) * r
     );
     const tangentX = Math.sin(state.orbitAngle);
@@ -1499,12 +1547,12 @@ function updateSleighAndCamera(dt) {
     camera.position.lerp(
       tmpV1.set(
         PLAZA_CENTER.x + Math.cos(camAng) * (r + 14),
-        22.0,
+        21.0,
         PLAZA_CENTER.z + Math.sin(camAng) * (r + 14)
       ),
       dt * 3
     );
-    camera.lookAt(PLAZA_CENTER.x, 11.2, PLAZA_CENTER.z);
+    camera.lookAt(PLAZA_CENTER.x, 10.8, PLAZA_CENTER.z);
 
     state.fireworkTimer -= dt;
     if (state.fireworkTimer <= 0) {
@@ -1519,26 +1567,23 @@ function updateSleighAndCamera(dt) {
     }
   }
 
-  // Subtle tactile impact camera micro-shake
   if (state.shakeIntensity > 0.005) {
     camera.position.x += (Math.random() - 0.5) * state.shakeIntensity;
     camera.position.y += (Math.random() - 0.5) * state.shakeIntensity;
   }
 
-  moonDirLight.position.set(state.sleighPos.x + 32, 58, state.sleighPos.z + 28);
+  moonDirLight.position.set(state.sleighPos.x + 34, 60, state.sleighPos.z + 28);
   moonDirLight.target.position.set(state.sleighPos.x, 0, state.sleighPos.z - 18);
 
-  // Expressive 4-Reindeer gallop + fluttering Santa scarf + bobbing hat + runner thrusters!
   const gallopSpeed = isFever ? 15 : 10;
   sleigh.reindeer.forEach((deer, idx) => {
     const rankPhase = idx < 2 ? 0 : 1.4;
-    deer.group.position.y = (idx < 2 ? 0.48 : 0.32) + Math.sin(state.elapsed * gallopSpeed + rankPhase + idx * 0.7) * 0.18;
+    deer.group.position.y = (idx < 2 ? 0.5 : 0.34) + Math.sin(state.elapsed * gallopSpeed + rankPhase + idx * 0.7) * 0.18;
     deer.legs.forEach((leg) => {
       leg.pivot.rotation.x = Math.sin(state.elapsed * gallopSpeed + leg.phase + rankPhase) * 0.68;
     });
   });
 
-  // Fluttering scarf animation!
   sleigh.scarfSegments.forEach((seg, idx) => {
     seg.rotation.y = Math.sin(state.elapsed * (isFever ? 18 : 11) - idx * 0.85) * 0.24 - state.sleighBank * 0.35;
     seg.rotation.x = Math.cos(state.elapsed * (isFever ? 14 : 8) - idx * 0.6) * 0.12;
@@ -1547,12 +1592,12 @@ function updateSleighAndCamera(dt) {
 
   sleigh.rudolph.noseMat.emissiveIntensity = isFever
     ? 5.2 + Math.sin(state.elapsed * 18) * 1.4
-    : 3.2 + Math.sin(state.elapsed * 5) * 0.6;
-  sleigh.rudolph.noseLight.intensity = isFever ? 7.5 : 4.5;
+    : 3.4 + Math.sin(state.elapsed * 5) * 0.6;
+  sleigh.rudolph.noseLight.intensity = isFever ? 7.8 : 5.0;
 
   sleigh.runnerThrusterMats.forEach((tm) => {
     tm.emissive.setHex(isFever ? 0x5ce6ff : 0xffb833);
-    tm.emissiveIntensity = isFever ? 2.4 : 0.9;
+    tm.emissiveIntensity = isFever ? 2.4 : 0.85;
   });
 
   if (state.throwAnim > 0) {
@@ -1562,21 +1607,15 @@ function updateSleighAndCamera(dt) {
     sleigh.throwArmPivot.rotation.x = THREE.MathUtils.lerp(sleigh.throwArmPivot.rotation.x, 0, dt * 10);
   }
 
-  // Crisp delicate icy-gold magic wake behind sleigh runners (zero whiteout!)
   state.trailTimer -= dt;
   if (state.trailTimer <= 0) {
     state.trailTimer = isFever ? 0.042 : 0.075;
-    [-0.9, 0.9].forEach((rx) => {
-      const wakeWorld = new THREE.Vector3(rx, -0.18, 1.72).applyMatrix4(sleigh.root.matrixWorld);
+    [-0.92, 0.92].forEach((rx) => {
+      const wakeWorld = new THREE.Vector3(rx, -0.2, 1.78).applyMatrix4(sleigh.root.matrixWorld);
       const col = isFever
         ? (Math.random() > 0.45 ? 0x5ce2ff : 0xffdc66)
         : (Math.random() > 0.45 ? 0xffdc80 : 0x9edbff);
-      spawnTrailSpark(
-        wakeWorld,
-        col,
-        isFever ? 0.85 : 0.52,
-        texPack.starSparkSprite
-      );
+      spawnTrailSpark(wakeWorld, col, isFever ? 0.82 : 0.48, texPack.starSparkSprite);
     });
   }
 }
@@ -1701,7 +1740,7 @@ function resetGame(autoStart = false) {
 }
 
 // ---------------------------------------------------------------------------
-// Input Handlers (Mouse, Touch, Keyboard, Camera Switch)
+// Input Handlers
 // ---------------------------------------------------------------------------
 function setPointerFromClient(clientX, clientY) {
   state.pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
@@ -1807,13 +1846,14 @@ function handleResize() {
   renderer.setPixelRatio(curDpr);
   renderer.setSize(w, h);
   postfx.setSize(w, h, curDpr);
+  reflector.setSize(w, h);
 }
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', () => window.setTimeout(handleResize, 120));
 handleResize();
 
 // ---------------------------------------------------------------------------
-// Main Animation Loop (HDR Bloom Post-Processing)
+// Main Animation Loop (Planar Reflection Pass + HDR Bloom Post-Processing!)
 // ---------------------------------------------------------------------------
 let lastTime = performance.now();
 
@@ -1832,12 +1872,13 @@ function animate(now) {
   state.feverBlend = THREE.MathUtils.lerp(state.feverBlend, state.feverTimer > 0 ? 1.0 : 0.0, dt * 4.5);
 
   sky.uniforms.uTime.value = state.elapsed;
-  const targetAur = state.feverTimer > 0 ? 1.0 : state.act === 3 ? 0.6 : 0.0;
+  const targetAur = state.feverTimer > 0 ? 1.0 : state.act === 3 ? 0.62 : 0.0;
   sky.uniforms.uFever.value = THREE.MathUtils.lerp(sky.uniforms.uFever.value, targetAur, dt * 2.5);
   sky.group.position.copy(state.sleighPos);
 
   applyKeyboardAim(dt);
   updateSleighAndCamera(dt);
+  updateWarmLightPool();
   updateWorldEntities(dt);
   updateAimTarget();
   updateGifts(dt);
@@ -1848,6 +1889,15 @@ function animate(now) {
   updateSnowLayer(snowBokeh, dt, snowCx, state.sleighPos.z - 4);
   updateHud();
 
+  // 1. Capture crisp real-time mirror reflection across wet cobblestone road & frozen glacial ice!
+  const prevAimVis = aimViz.group.visible;
+  aimViz.group.visible = false;
+  snowBokeh.points.visible = false;
+  reflector.renderReflection(renderer, scene, camera);
+  aimViz.group.visible = prevAimVis;
+  snowBokeh.points.visible = true;
+
+  // 2. Render full HDR scene + Dual-Scale Cinematic Bloom + Filmic Tone Mapping!
   postfx.render(scene, camera, {
     time: state.elapsed,
     fever: state.feverBlend,
