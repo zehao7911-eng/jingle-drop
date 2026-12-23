@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { FestiveAudio, TEMPO_MODES } from './audio.js';
 import { getTexturePack, createTwilightEnvMap } from './textures.js';
-import { CinematicPostFX } from './postfx.js';
+import { CinematicPostFX, supportsHalfFloatFBO } from './postfx.js';
 import { PlanarReflector } from './reflector.js';
 import {
   createSkyDome,
@@ -67,10 +67,18 @@ function getTerrainHeight(x, z) {
   return Math.max(0, elev);
 }
 
+// Mobile Hardware & Touch Capability Detection (iOS Safari, Android Chrome, WeChat WebView!)
+const IS_MOBILE =
+  /Mobi|Android|iPhone|iPad|iPod|MicroMessenger|Weixin/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && Math.min(window.innerWidth, window.innerHeight) <= 900);
+const MAX_DPR = IS_MOBILE ? 1.35 : 1.5;
+
 // ---------------------------------------------------------------------------
 // DOM References (Scoped cleanly to #stage)
 // ---------------------------------------------------------------------------
 const stageEl = document.getElementById('stage');
+const rotateOverlay = document.getElementById('rotate-overlay');
+const rotateDismissBtn = document.getElementById('rotate-dismiss-btn');
 const canvas = document.getElementById('game-canvas');
 const scoreEl = document.getElementById('score-value');
 const giftsEl = document.getElementById('gifts-value');
@@ -134,7 +142,7 @@ function getStageRect() {
 }
 
 // ---------------------------------------------------------------------------
-// Three.js Renderer, Painterly PostFX, Planar Reflector & Twilight EnvMap
+// Three.js Renderer, Mobile-Hardened PostFX, Planar Reflector & Twilight EnvMap
 // ---------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -142,17 +150,21 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance'
 });
 const initRect = getStageRect();
-const initDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+const initDpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
 renderer.setPixelRatio(initDpr);
 renderer.setSize(initRect.width, initRect.height, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 
-const postfx = new CinematicPostFX(renderer);
+const canHalfFloat = supportsHalfFloatFBO(renderer);
+const postfx = new CinematicPostFX(renderer, { isMobile: IS_MOBILE });
 postfx.setSize(initRect.width, initRect.height, initDpr);
 
-const reflector = new PlanarReflector(0.09);
+const reflector = new PlanarReflector(0.09, {
+  isMobile: IS_MOBILE,
+  useHalfFloat: !IS_MOBILE && canHalfFloat
+});
 reflector.setSize(initRect.width, initRect.height);
 
 const scene = new THREE.Scene();
@@ -167,7 +179,7 @@ scene.add(hemiLight);
 const moonDirLight = new THREE.DirectionalLight(0xc8deff, 1.15);
 moonDirLight.position.set(34, 62, 28);
 moonDirLight.castShadow = true;
-const shadowRes = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 512 : 1024;
+const shadowRes = IS_MOBILE ? 512 : 1024;
 moonDirLight.shadow.mapSize.set(shadowRes, shadowRes);
 moonDirLight.shadow.camera.near = 10;
 moonDirLight.shadow.camera.far = 140;
@@ -349,8 +361,10 @@ function buildTerrain() {
       });
     }
 
+    // Mobile-smart outer forest thinning: keeps 100% of visible foreground/mid pines, cuts off-frustum mobile tris by ~50%!
+    const pineCols = IS_MOBILE ? 2 : 4;
     [-1, 1].forEach((side) => {
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < pineCols; k++) {
         const px = cx + side * (13.8 + k * 7.2 + ((Math.abs(z * 13 + k * 7) % 10) * 0.52));
         const pz = z + ((k * 4.4 + side * 3.0) % 8);
         const pScale = 0.96 + ((Math.abs(z * 7 + k * 19) % 10) * 0.13);
@@ -391,8 +405,9 @@ function buildTerrain() {
     staticLightAnchors.push({ pos: new THREE.Vector3(cx + st.side * 7.1, 2.7, st.z), intensity: 5.2 });
   });
 
-  for (let ring = 0; ring < 3; ring++) {
-    const count = ring === 0 ? 22 : ring === 1 ? 30 : 34;
+  const plazaRings = IS_MOBILE ? 2 : 3;
+  for (let ring = 0; ring < plazaRings; ring++) {
+    const count = ring === 0 ? 20 : ring === 1 ? 26 : 34;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ring * 0.14;
       const r = (ring === 0 ? 31 : ring === 1 ? 43 : 56) + (i % 3) * 3.8;
@@ -483,8 +498,8 @@ function createSnowLayer(count, size, speedBase, spread, spriteMap, opacity) {
   return { points, geo, speeds, count, spread };
 }
 
-const snowMid = createSnowLayer(440, 0.56, 2.3, 86, texPack.snowSprite, 0.78);
-const snowBokeh = createSnowLayer(65, 2.0, 3.3, 46, texPack.bokehSnowSprite, 0.34);
+const snowMid = createSnowLayer(IS_MOBILE ? 280 : 440, 0.56, 2.3, 86, texPack.snowSprite, 0.78);
+const snowBokeh = createSnowLayer(IS_MOBILE ? 36 : 65, 2.0, 3.3, 46, texPack.bokehSnowSprite, 0.34);
 
 const sleigh = createSleighRig();
 scene.add(sleigh.root);
@@ -538,6 +553,7 @@ const state = {
   inOrbit: false,
   pointerNdc: new THREE.Vector2(0.18, -0.05),
   hasPointerMoved: false,
+  lastInputWasTouch: IS_MOBILE,
   aimTargetPos: new THREE.Vector3(7.6, 6.6, -22),
   lockedTarget: null,
   hintHidden: false,
@@ -704,7 +720,8 @@ function spawnWorldPopup(worldPos, text, kind = 'nice') {
   const el = document.createElement('div');
   el.className = `world-popup ${kind}`;
   el.textContent = text;
-  el.style.left = `${Math.max(66, Math.min(rect.width - 66, sx))}px`;
+  const padX = Math.min(92, rect.width * 0.28);
+  el.style.left = `${Math.max(padX, Math.min(rect.width - padX, sx))}px`;
   el.style.top = `${Math.max(92, Math.min(rect.height - 76, sy))}px`;
   popupLayer.appendChild(el);
   window.setTimeout(() => el.remove(), 980);
@@ -1041,7 +1058,7 @@ function updateAimTarget(beat) {
   }
 
   let bestTarget = null;
-  let bestScore = 0.24;
+  let bestScore = state.lastInputWasTouch ? 0.28 : 0.24;
 
   const considerTarget = (kind, obj, worldPos, radiusBonus = 0) => {
     const dist = worldPos.distanceTo(state.sleighPos);
@@ -1688,7 +1705,9 @@ function updateSleighAndCamera(dt, beat, isNewBeat) {
   const hoverBob = Math.sin(beat.beatFloat * Math.PI) * 0.24;
   const isWideCam = state.camMode === 'wide';
 
-  const baseFov = isWideCam ? 68 : 61;
+  const curRect = getStageRect();
+  const isShort = curRect.height < 680 || curRect.width > curRect.height;
+  const baseFov = isWideCam ? 68 : isShort ? 64 : 61;
   const desiredFov = baseFov + state.feverBlend * 7.5 + beat.beatPulse * 0.7;
   if (Math.abs(camera.fov - desiredFov) > 0.04) {
     camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, dt * 6);
@@ -2036,27 +2055,44 @@ function resetGame(autoStart = false) {
 }
 
 // ---------------------------------------------------------------------------
-// Stage-Scoped Mobile Touch & Desktop Pointer Input Handlers
+// Stage-Scoped Mobile Touch & Desktop Pointer Input Handlers (iOS/Android/WeChat Hardened!)
 // ---------------------------------------------------------------------------
-function setPointerFromClient(clientX, clientY) {
+function spawnTouchRipple(clientX, clientY) {
+  const rect = getStageRect();
+  const rx = clientX - rect.left;
+  const ry = clientY - rect.top;
+  if (rx < 0 || ry < 0 || rx > rect.width || ry > rect.height) return;
+  const el = document.createElement('div');
+  el.className = 'touch-ripple';
+  el.style.left = `${rx}px`;
+  el.style.top = `${ry}px`;
+  popupLayer.appendChild(el);
+  window.setTimeout(() => el.remove(), 440);
+}
+
+function setPointerFromClient(clientX, clientY, isTouch = false) {
   const rect = getStageRect();
   state.pointerNdc.x = THREE.MathUtils.clamp(((clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
   state.pointerNdc.y = THREE.MathUtils.clamp(-((clientY - rect.top) / rect.height) * 2 + 1, -1, 1);
   state.hasPointerMoved = true;
+  state.lastInputWasTouch = isTouch;
 }
 
 canvas.addEventListener('pointermove', (e) => {
-  setPointerFromClient(e.clientX, e.clientY);
+  setPointerFromClient(e.clientX, e.clientY, e.pointerType === 'touch');
 });
 
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+  const isTouch = e.pointerType === 'touch';
   audio.unlock();
-  setPointerFromClient(e.clientX, e.clientY);
+  setPointerFromClient(e.clientX, e.clientY, isTouch);
+  spawnTouchRipple(e.clientX, e.clientY);
   updateAimTarget(audio.getBeatState());
   triggerThrow();
 });
 
+// Prevent iOS Safari / Android Chrome / WeChat pull-to-refresh, rubber-band scroll & pinch zoom!
 canvas.addEventListener(
   'touchstart',
   (e) => {
@@ -2065,6 +2101,35 @@ canvas.addEventListener(
   },
   { passive: false }
 );
+canvas.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.cancelable) e.preventDefault();
+  },
+  { passive: false }
+);
+canvas.addEventListener('touchend', () => audio.unlock(), { passive: true });
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Pause timer & WebAudio cleanly when switching phone apps or locking screen!
+let isPageHidden = false;
+document.addEventListener('visibilitychange', () => {
+  isPageHidden = document.hidden;
+  if (isPageHidden) {
+    audio.suspendForBackground();
+  } else {
+    lastTime = performance.now();
+    audio.resumeFromBackground();
+  }
+});
+
+if (rotateDismissBtn && rotateOverlay) {
+  rotateDismissBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    rotateOverlay.classList.add('dismissed');
+  });
+}
 
 const keysDown = new Set();
 window.addEventListener('keydown', (e) => {
@@ -2145,11 +2210,15 @@ nextTempoBtn.addEventListener('click', () => {
   resetGame(true);
 });
 
+let adaptiveReduced = false;
+
 function handleResize() {
   const rect = getStageRect();
-  const curDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const curDpr = Math.min(window.devicePixelRatio || 1, adaptiveReduced ? 1 : MAX_DPR);
   camera.aspect = rect.width / rect.height;
-  camera.fov = state.camMode === 'wide' ? 68 : 61;
+  // Slightly wider FOV on compact/short screens or rotated landscape so both village sides always stay in view!
+  const isShort = rect.height < 680 || rect.width > rect.height;
+  camera.fov = state.camMode === 'wide' ? 68 : isShort ? 64 : 61;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(curDpr);
   renderer.setSize(rect.width, rect.height, false);
@@ -2157,7 +2226,13 @@ function handleResize() {
   reflector.setSize(rect.width, rect.height);
 }
 window.addEventListener('resize', handleResize);
-window.addEventListener('orientationchange', () => window.setTimeout(handleResize, 120));
+window.addEventListener('orientationchange', () => window.setTimeout(handleResize, 150));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', handleResize);
+}
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(handleResize).observe(stageEl);
+}
 handleResize();
 
 // ---------------------------------------------------------------------------
@@ -2167,14 +2242,25 @@ let lastTime = performance.now();
 let perfFrames = 0;
 let perfAccum = 0;
 let lastRenderStats = { calls: 0, triangles: 0 };
-let adaptiveReduced = false;
 window.__JINGLE_PERF__ = { fps: 60, drawCalls: 0, triangles: 0 };
+
+let mobileShadowFrame = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
+  if (isPageHidden) {
+    lastTime = now;
+    return;
+  }
   const rawDt = (now - lastTime) / 1000;
   const dt = Math.min(rawDt, 0.05);
   lastTime = now;
+
+  // On mobile GPUs, update directional shadow map every 2nd frame -> halves shadow pass GPU cost!
+  if (IS_MOBILE) {
+    mobileShadowFrame++;
+    renderer.shadowMap.autoUpdate = mobileShadowFrame % 2 === 0;
+  }
 
   perfFrames++;
   perfAccum += rawDt;
@@ -2186,12 +2272,12 @@ function animate(now) {
       triangles: lastRenderStats.triangles
     };
     canvas.dataset.perf = `${fps}fps|${lastRenderStats.calls}calls|${lastRenderStats.triangles}tris`;
-    if (!adaptiveReduced && fps < 36 && state.elapsed > 2.2) {
+    if (!adaptiveReduced && fps < (IS_MOBILE ? 42 : 36) && state.elapsed > 2.2) {
       adaptiveReduced = true;
       const r = getStageRect();
       renderer.setPixelRatio(1);
       postfx.setSize(r.width, r.height, 1);
-      reflector.setSize(r.width * 0.75, r.height * 0.75);
+      reflector.setSize(r.width * 0.7, r.height * 0.7);
     }
     perfFrames = 0;
     perfAccum = 0;
