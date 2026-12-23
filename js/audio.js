@@ -1,80 +1,144 @@
-// Sample-Accurate Rhythm-Game Festive Web Audio Engine for Jingle Drop
+// Sample-Accurate 3-Song Christmas Rhythm Audio Engine for Jingle Drop
 // Features:
-// - Drift-free Web Audio musical beat clock (supports COZY 112 / FESTIVE 124 / ENCORE 142 BPM)
-// - Adaptive multi-stem Christmas symphony (melody, pizzicato bass, sleigh-bell groove, combo chords & harp arps)
-// - Chord-aware musical hit chimes (PERFECT / GREAT / GOOD) so every tap plays harmony in key!
+// - 3 Distinct Playable Holiday Songs (JINGLE DASH 124 BPM / WISH ENCORE 136 BPM / JOY FINALE 146 BPM)
+// - Drift-free Web Audio musical beat clock + beat-aligned projectile landing timing
+// - Adaptive multi-stem symphony (lead celesta, pizzicato bass, crisp sleigh-bell groove, 4+ combo chords, 8+ harp arps)
+// - Bulletproof iOS Safari & WeChat WebView audio unlock + background suspend/resume
 
 const NOTE_FREQ = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
   C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
   C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00, B5: 987.77,
-  C6: 1046.50, D6: 1174.66, E6: 1318.51, G6: 1567.98
+  C6: 1046.50, D6: 1174.66, E6: 1318.51, F6: 1396.91, G6: 1567.98
 };
+
+// 3 Playable Classic Holiday Songs (each with distinct melody, bassline, chords & tempo mastery!)
+export const SONG_LIST = ['jingle', 'wish', 'joy'];
 
 export const TEMPO_MODES = {
-  cozy: {
-    id: 'cozy',
-    label: 'COZY',
-    bpm: 112,
-    perfectWin: 0.145,
-    greatWin: 0.245,
-    scoreMult: 1.0,
-    next: 'festive'
-  },
-  festive: {
-    id: 'festive',
-    label: 'FESTIVE',
+  jingle: {
+    id: 'jingle',
+    shortLabel: 'JINGLE',
+    label: 'JINGLE DASH',
     bpm: 124,
-    perfectWin: 0.12,
-    greatWin: 0.215,
-    scoreMult: 1.25,
-    next: 'encore'
+    perfectWin: 0.135,
+    greatWin: 0.23,
+    scoreMult: 1.0,
+    next: 'wish',
+    melody: [
+      'E5', null, 'E5', null, 'E5', null, 'G5', null,
+      'E5', null, 'E5', null, 'E5', null, null, null,
+      'E5', null, 'G5', null, 'C5', null, 'D5', null,
+      'E5', null, 'G5', null, 'C6', null, null, null,
+      'F5', null, 'F5', null, 'F5', null, 'F5', null,
+      'F5', null, 'E5', null, 'E5', null, 'E5', 'G5',
+      'G5', null, 'A5', null, 'G5', null, 'D5', null,
+      'C5', null, 'E5', null, 'G5', null, 'C6', null
+    ],
+    bass: [
+      'C3', null, null, null, 'G3', null, null, null,
+      'C3', null, null, null, 'G3', null, null, null,
+      'C3', null, null, null, 'E3', null, 'G3', null,
+      'C3', null, 'G3', null, 'C4', null, null, null,
+      'F3', null, null, null, 'A3', null, null, null,
+      'C3', null, null, null, 'E3', null, 'G3', null,
+      'G3', null, null, null, 'B3', null, 'D4', null,
+      'C3', null, 'G3', null, 'C4', null, null, null
+    ],
+    chords: [
+      ['C5', 'E5', 'G5', 'C6'],
+      ['C5', 'E5', 'G5', 'D6'],
+      ['C5', 'E5', 'G5', 'C6'],
+      ['C5', 'G5', 'C6', 'E6'],
+      ['F5', 'A5', 'C6', 'E6'],
+      ['C5', 'E5', 'G5', 'C6'],
+      ['G5', 'B5', 'D6', 'G6'],
+      ['C5', 'E5', 'G5', 'C6']
+    ]
   },
-  encore: {
-    id: 'encore',
-    label: 'ENCORE',
-    bpm: 142,
+  wish: {
+    id: 'wish',
+    shortLabel: 'WISH',
+    label: 'WISH ENCORE',
+    bpm: 136,
+    perfectWin: 0.115,
+    greatWin: 0.205,
+    scoreMult: 1.3,
+    next: 'joy',
+    // Joyful upbeat "We Wish You a Merry Christmas" festive chime arrangement!
+    melody: [
+      'G4', null, 'C5', null, 'C5', 'D5', 'C5', 'B4',
+      'A4', null, 'A4', null, 'A4', null, 'D5', null,
+      'D5', 'E5', 'D5', 'C5', 'B4', null, 'G4', null,
+      'G4', null, 'E5', null, 'E5', 'F5', 'E5', 'D5',
+      'C5', null, 'A4', null, 'G4', 'G4', 'A4', null,
+      'D5', null, 'B4', null, 'C5', null, 'G5', null,
+      'E5', null, 'F5', null, 'G5', null, 'E5', 'D5',
+      'C5', null, 'G5', null, 'C6', null, null, null
+    ],
+    bass: [
+      'C3', null, null, null, 'E3', null, 'G3', null,
+      'F3', null, null, null, 'A3', null, 'F3', null,
+      'G3', null, null, null, 'B3', null, 'D4', null,
+      'E3', null, null, null, 'G3', null, 'C4', null,
+      'F3', null, 'A3', null, 'C4', null, 'F3', null,
+      'G3', null, 'B3', null, 'C3', null, 'G3', null,
+      'F3', null, 'A3', null, 'G3', null, 'B3', null,
+      'C3', null, 'G3', null, 'C4', null, null, null
+    ],
+    chords: [
+      ['C5', 'E5', 'G5', 'C6'],
+      ['F5', 'A5', 'C6', 'D6'],
+      ['G5', 'B5', 'D6', 'G6'],
+      ['C5', 'E5', 'G5', 'E6'],
+      ['F5', 'A5', 'C6', 'F6'],
+      ['G5', 'B5', 'D6', 'C6'],
+      ['F5', 'A5', 'G5', 'D6'],
+      ['C5', 'E5', 'G5', 'C6']
+    ]
+  },
+  joy: {
+    id: 'joy',
+    shortLabel: 'JOY',
+    label: 'JOY FINALE',
+    bpm: 146,
     perfectWin: 0.098,
     greatWin: 0.18,
-    scoreMult: 1.6,
-    next: 'cozy'
+    scoreMult: 1.65,
+    next: 'jingle',
+    // Exhilarating fast "Joy to the World / Deck the Halls" holiday virtuoso finale!
+    melody: [
+      'C6', null, 'B5', 'A5', 'G5', null, 'F5', null,
+      'E5', null, 'D5', null, 'C5', null, 'G5', null,
+      'A5', null, 'A5', null, 'B5', null, 'B5', null,
+      'C6', null, 'G5', null, 'E5', null, 'C6', null,
+      'G5', null, 'F5', null, 'E5', null, 'D5', null,
+      'C5', null, 'D5', null, 'E5', null, 'C5', null,
+      'D5', 'E5', 'F5', 'D5', 'E5', null, 'D5', null,
+      'C5', null, 'G5', null, 'C6', null, 'E6', null
+    ],
+    bass: [
+      'C3', null, 'G3', null, 'E3', null, 'G3', null,
+      'C3', null, 'G3', null, 'C4', null, 'G3', null,
+      'F3', null, 'C4', null, 'G3', null, 'D4', null,
+      'C3', null, 'E3', null, 'G3', null, 'C4', null,
+      'C3', null, 'G3', null, 'E3', null, 'B3', null,
+      'A3', null, 'E3', null, 'C3', null, 'G3', null,
+      'F3', null, 'A3', null, 'G3', null, 'B3', null,
+      'C3', null, 'G3', null, 'C4', null, 'G3', null
+    ],
+    chords: [
+      ['C5', 'E5', 'G5', 'C6'],
+      ['C5', 'G5', 'C6', 'E6'],
+      ['F5', 'A5', 'G5', 'D6'],
+      ['C5', 'E5', 'G5', 'C6'],
+      ['C5', 'G5', 'B5', 'D6'],
+      ['A5', 'C6', 'E6', 'G6'],
+      ['F5', 'A5', 'G5', 'D6'],
+      ['C5', 'E5', 'G5', 'C6']
+    ]
   }
 };
-
-// 8-bar (64 eighth-note steps = 32 quarter-note beats) original joyful Christmas celesta melody
-const MELODY_STEPS = [
-  'E5', null, 'E5', null, 'E5', null, 'G5', null,
-  'E5', null, 'E5', null, 'E5', null, null, null,
-  'E5', null, 'G5', null, 'C5', null, 'D5', null,
-  'E5', null, 'G5', null, 'C6', null, null, null,
-  'F5', null, 'F5', null, 'F5', null, 'F5', null,
-  'F5', null, 'E5', null, 'E5', null, 'E5', 'G5',
-  'G5', null, 'A5', null, 'G5', null, 'D5', null,
-  'C5', null, 'E5', null, 'G5', null, 'C6', null
-];
-
-const BASS_STEPS = [
-  'C3', null, null, null, 'G3', null, null, null,
-  'C3', null, null, null, 'G3', null, null, null,
-  'C3', null, null, null, 'E3', null, 'G3', null,
-  'C3', null, 'G3', null, 'C4', null, null, null,
-  'F3', null, null, null, 'A3', null, null, null,
-  'C3', null, null, null, 'E3', null, 'G3', null,
-  'G3', null, null, null, 'B3', null, 'D4', null,
-  'C3', null, 'G3', null, 'C4', null, null, null
-];
-
-// Harmony chord per bar (8 bars) so player hit chimes ALWAYS sound musically gorgeous!
-const BAR_CHORDS = [
-  ['C5', 'E5', 'G5', 'C6'], // Bar 0: C major
-  ['C5', 'E5', 'G5', 'D6'], // Bar 1: Cadd9
-  ['C5', 'E5', 'G5', 'C6'], // Bar 2: C major
-  ['C5', 'G5', 'C6', 'E6'], // Bar 3: C bright
-  ['F5', 'A5', 'C6', 'E6'], // Bar 4: Fmaj7
-  ['C5', 'E5', 'G5', 'C6'], // Bar 5: C major
-  ['G5', 'B5', 'D6', 'G6'], // Bar 6: G major
-  ['C5', 'E5', 'G5', 'C6']  // Bar 7: C triumphant
-];
 
 const COMBO_SCALE = [
   NOTE_FREQ.C5, NOTE_FREQ.D5, NOTE_FREQ.E5, NOTE_FREQ.G5,
@@ -92,36 +156,33 @@ export class FestiveAudio {
     this.playingMusic = false;
     this.feverMode = false;
     this.finaleMode = false;
-    this.comboTier = 0; // 0=base, 1=4+ chain harmony, 2=8+ chain / Overdrive full orchestra!
-    this.tempoKey = 'festive';
-    this.baseBpm = TEMPO_MODES.festive.bpm;
-    this.currentBpm = TEMPO_MODES.festive.bpm;
+    this.comboTier = 0;
+    this.tempoKey = 'jingle';
+    this.baseBpm = TEMPO_MODES.jingle.bpm;
+    this.currentBpm = TEMPO_MODES.jingle.bpm;
 
     this.stepIndex = 0;
     this.nextStepTime = 0;
     this.schedulerId = null;
     this.noiseBuffer = null;
 
-    // Sample-accurate continuous beat tracker (falls back cleanly to performance.now() before unlock!)
-    this.beatOriginAudioTime = 0;
     this.beatAccum = 0;
     this.lastClockTime = performance.now() / 1000;
   }
 
   setTempoMode(key) {
-    const cfg = TEMPO_MODES[key] || TEMPO_MODES.festive;
+    const cfg = TEMPO_MODES[key] || TEMPO_MODES.jingle;
     this.tempoKey = cfg.id;
     this.baseBpm = cfg.bpm;
     this._syncTargetBpm();
   }
 
   getTempoConfig() {
-    return TEMPO_MODES[this.tempoKey] || TEMPO_MODES.festive;
+    return TEMPO_MODES[this.tempoKey] || TEMPO_MODES.jingle;
   }
 
   _syncTargetBpm() {
-    // Subtle musical momentum lift in Finale/Overdrive while staying locked to exact beat phase!
-    const boost = this.finaleMode ? 8 : this.feverMode ? 4 : 0;
+    const boost = this.finaleMode ? 6 : this.feverMode ? 3 : 0;
     this.currentBpm = this.baseBpm + boost;
   }
 
@@ -147,7 +208,6 @@ export class FestiveAudio {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    // Bulletproof iOS Safari & WeChat WebView audio unlock: play a silent 1-sample buffer inside user gesture!
     if (!this._iosPrimed && this.ctx) {
       this._iosPrimed = true;
       try {
@@ -206,7 +266,18 @@ export class FestiveAudio {
     this._syncTargetBpm();
   }
 
-  // Advance and read the live musical beat clock (exact alignment between audio & visuals!)
+  // Play a bright 3-note preview motif when cycling songs in READY state!
+  playSongPreview(songKey) {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const cfg = TEMPO_MODES[songKey] || TEMPO_MODES.jingle;
+    const t = this.ctx.currentTime;
+    const notes = cfg.melody.filter(Boolean).slice(0, 4);
+    notes.forEach((n, i) => {
+      this._playBellNote(NOTE_FREQ[n], t + i * 0.095, 0.28, 0.24, this.sfxGain);
+    });
+  }
+
   getBeatState() {
     const nowSec = this.ctx && this.ctx.state === 'running'
       ? this.ctx.currentTime
@@ -214,8 +285,7 @@ export class FestiveAudio {
 
     let beatFloat;
     if (this.playingMusic && this.ctx && this.ctx.state === 'running' && this.nextStepTime > 0) {
-      // Exact phase locked to the Web Audio scheduler's nextStepTime!
-      const stepDur = 60 / this.currentBpm / 2; // eighth-note duration
+      const stepDur = 60 / this.currentBpm / 2;
       const stepsAhead = (this.nextStepTime - nowSec) / stepDur;
       const exactStep = this.stepIndex - stepsAhead;
       beatFloat = Math.max(0, exactStep * 0.5);
@@ -227,13 +297,11 @@ export class FestiveAudio {
     this.lastClockTime = nowSec;
 
     const beatIndex = Math.floor(beatFloat);
-    const beatPhase = beatFloat - beatIndex; // 0..1 within quarter-note beat
+    const beatPhase = beatFloat - beatIndex;
     const secPerBeat = 60 / this.currentBpm;
-    // Signed distance in seconds to the nearest beat (-0.5*spb .. +0.5*spb; 0 = exact ON BEAT!)
     const nearestOffsetBeats = beatPhase > 0.5 ? beatPhase - 1.0 : beatPhase;
     const offsetSec = nearestOffsetBeats * secPerBeat;
     const absOffsetSec = Math.abs(offsetSec);
-    // Sharp smooth visual pulse peaking right at beat start (1.0 -> 0.0 decay)
     const beatPulse = Math.pow(Math.max(0, 1.0 - beatPhase * 2.2), 2.0);
     const cfg = this.getTempoConfig();
 
@@ -248,11 +316,35 @@ export class FestiveAudio {
       inPerfectWindow: absOffsetSec <= cfg.perfectWin,
       inGreatWindow: absOffsetSec <= cfg.greatWin,
       bpm: this.currentBpm,
-      barIndex: Math.floor(beatIndex / 4) % BAR_CHORDS.length
+      barIndex: Math.floor(beatIndex / 4) % cfg.chords.length
     };
   }
 
-  // Judge a player tap right now against the live rhythm grid!
+  // Beat-Aligned Flight Duration: snaps gift arrival cleanly to the next musical beat/half-beat!
+  getBeatSyncedFlightTime(desiredSec = 0.42) {
+    const b = this.getBeatState();
+    const spb = b.secPerBeat;
+    const timeToNextBeat = (1.0 - b.beatPhase) * spb;
+    // Pick next half-beat or full-beat landing closest to desired parabolic flight arc (0.28s..0.54s)
+    const candidates = [
+      timeToNextBeat,
+      timeToNextBeat + spb * 0.5,
+      timeToNextBeat + spb
+    ];
+    let best = desiredSec;
+    let bestDiff = 999;
+    for (const c of candidates) {
+      if (c >= 0.27 && c <= 0.54) {
+        const diff = Math.abs(c - desiredSec);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = c;
+        }
+      }
+    }
+    return best;
+  }
+
   evaluateTapTiming() {
     const b = this.getBeatState();
     const cfg = this.getTempoConfig();
@@ -289,20 +381,20 @@ export class FestiveAudio {
     if (this.nextStepTime < now - 0.25) {
       this.nextStepTime = now + 0.04;
     }
+    const cfg = this.getTempoConfig();
     const lookAhead = 0.14;
-    const stepDur = 60 / this.currentBpm / 2; // 8th-note steps (2 steps = 1 beat!)
+    const stepDur = 60 / this.currentBpm / 2;
 
     let guard = 0;
     while (this.nextStepTime < now + lookAhead && guard < 6) {
       guard++;
-      const idx = this.stepIndex % MELODY_STEPS.length;
-      const barIdx = Math.floor(idx / 8) % BAR_CHORDS.length;
+      const idx = this.stepIndex % cfg.melody.length;
+      const barIdx = Math.floor(idx / 8) % cfg.chords.length;
       const isQuarterBeat = idx % 2 === 0;
       const isDownbeat = idx % 8 === 0;
       const t = this.nextStepTime;
 
-      // 1. Lead Christmas Celesta / Music-Box Melody
-      const melNote = MELODY_STEPS[idx];
+      const melNote = cfg.melody[idx];
       if (melNote) {
         this._playBellNote(NOTE_FREQ[melNote], t, stepDur * 1.5, 0.28, this.musicGain);
         if (this.comboTier >= 2) {
@@ -310,33 +402,28 @@ export class FestiveAudio {
         }
       }
 
-      // 2. Bouncy Plucked Pizzicato Upright Bass
-      const bassNote = BASS_STEPS[idx];
+      const bassNote = cfg.bass[idx];
       if (bassNote) {
         this._playWarmBass(NOTE_FREQ[bassNote], t, stepDur * 1.6, 0.28, this.musicGain);
       }
 
-      // 3. Crisp Quarter-Beat Kick / Woodblock Pulse (Anchors Rhythm Timing Clearly!)
       if (isQuarterBeat) {
         this._playBeatKick(t, isDownbeat ? 0.24 : 0.15);
-        this._playSleighShaker(t, isDownbeat ? 0.15 : 0.10);
+        this._playSleighShaker(t, isDownbeat ? 0.16 : 0.10);
       } else if (this.comboTier >= 1) {
-        // Off-beat lively sleigh-bell swing unlocks at 4+ combo!
-        this._playSleighShaker(t, 0.065);
+        this._playSleighShaker(t, 0.068);
       }
 
-      // 4. Adaptive Combo Harmony Chords (Unlocks at 4+ Chain!)
-      if (this.comboTier >= 1 && (idx % 4 === 0)) {
-        const chord = BAR_CHORDS[barIdx];
+      if (this.comboTier >= 1 && idx % 4 === 0) {
+        const chord = cfg.chords[barIdx];
         const chordNote = chord[(idx / 4) % chord.length];
-        this._playWarmPadNote(NOTE_FREQ[chordNote] * 0.5, t, stepDur * 3.4, 0.08, this.musicGain);
+        this._playWarmPadNote(NOTE_FREQ[chordNote] * 0.5, t, stepDur * 3.4, 0.085, this.musicGain);
       }
 
-      // 5. Shimmering Festive Harp Arpeggios (Unlocks at 8+ Chain / Santa Overdrive!)
       if (this.comboTier >= 2) {
-        const chord = BAR_CHORDS[barIdx];
+        const chord = cfg.chords[barIdx];
         const arpNote = chord[idx % chord.length];
-        this._playBellNote(NOTE_FREQ[arpNote], t, stepDur * 0.85, 0.075, this.musicGain);
+        this._playBellNote(NOTE_FREQ[arpNote], t, stepDur * 0.85, 0.08, this.musicGain);
       }
 
       this.nextStepTime += stepDur;
@@ -441,7 +528,6 @@ export class FestiveAudio {
     src.stop(startTime + 0.085);
   }
 
-  // Rhythmic Toss Feedback: PERFECT throws sparkle with an instant harmonic celesta ping!
   playToss(isFever = false, timingGrade = 'GOOD', barIndex = 0) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
@@ -460,8 +546,8 @@ export class FestiveAudio {
     osc.start(t);
     osc.stop(t + 0.14);
 
-    // Musical on-beat tap confirmation chime in the current bar's chord!
-    const chord = BAR_CHORDS[barIndex % BAR_CHORDS.length];
+    const cfg = this.getTempoConfig();
+    const chord = cfg.chords[barIndex % cfg.chords.length];
     if (timingGrade === 'PERFECT') {
       this._playBellNote(NOTE_FREQ[chord[2]], t, 0.24, 0.22, this.sfxGain);
       this._playBellNote(NOTE_FREQ[chord[3]], t + 0.032, 0.28, 0.18, this.sfxGain);
@@ -477,7 +563,6 @@ export class FestiveAudio {
     const note = COMBO_SCALE[Math.min(Math.max(combo - 1, 0), COMBO_SCALE.length - 1)];
 
     if (timingGrade === 'PERFECT') {
-      // Radiant shimmering 3-note celesta chord on PERFECT landing!
       this._playBellNote(note, t, 0.34, 0.28, this.sfxGain);
       this._playBellNote(note * 1.25, t + 0.035, 0.34, 0.22, this.sfxGain);
       this._playBellNote(note * 1.5, t + 0.07, 0.42, 0.22, this.sfxGain);
