@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1428" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
   <title>Jingle Drop — 3D Christmas Rhythm Gift Dash</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -120,6 +125,16 @@
       <div id="act-toast" class="act-toast hidden" aria-live="polite">
         <div id="act-toast-title" class="act-toast-title">STARLIGHT FINALE!</div>
         <div id="act-toast-sub" class="act-toast-sub">Tap the Grand Tree Star ON THE BEAT!</div>
+      </div>
+
+      <!-- Subtle Mobile Landscape Guidance (auto-dismisses when rotated upright; never shows on desktop!) -->
+      <div id="rotate-overlay" class="rotate-overlay" aria-live="polite">
+        <div class="rotate-card">
+          <div class="rotate-icon" aria-hidden="true">📱</div>
+          <div class="rotate-title">Rotate to Portrait</div>
+          <p class="rotate-sub">Jingle Drop is crafted for vertical mobile play.</p>
+          <button id="rotate-dismiss-btn" class="rotate-dismiss-btn" type="button">Continue Anyway</button>
+        </div>
       </div>
 
       <!-- Rhythm-Game End-of-Run Grade & Replayability Card -->
