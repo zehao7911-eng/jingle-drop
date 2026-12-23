@@ -15,7 +15,7 @@ function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, clamp 
   tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -77,10 +77,10 @@ function heightToNormalCanvas(heightCanvas, strength = 2.6) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. 512px Sparkling Snow (Albedo + Normal + Sparkle Roughness)
+// 1. 256px Sparkling Snow (Albedo + Normal + Sparkle Roughness — fast load!)
 // ---------------------------------------------------------------------------
 function createSnowTextures() {
-  const size = 512;
+  const size = 256;
   const colC = makeCanvas(size, size);
   const hC = makeCanvas(size, size);
   const rC = makeCanvas(size, size);
@@ -316,10 +316,10 @@ function createIceTextures() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. 512px Rich Architectural Walls (Tudor Timber-Plaster, Gingerbread Logs, Aged Brick)
+// 4. 256px Rich Architectural Walls (Tudor Timber-Plaster, Gingerbread Logs, Aged Brick)
 // ---------------------------------------------------------------------------
 function createWallPack(baseHex, style = 'timber') {
-  const size = 512;
+  const size = 256;
   const colC = makeCanvas(size, size);
   const hC = makeCanvas(size, size);
   const ctx = colC.getContext('2d');
@@ -447,10 +447,10 @@ function createWallPack(baseHex, style = 'timber') {
 }
 
 // ---------------------------------------------------------------------------
-// 5. 512px Layered Alpine Roof Shingles + Normal Map
+// 5. 256px Layered Alpine Roof Shingles + Normal Map
 // ---------------------------------------------------------------------------
 function createShinglePack(hexColor) {
-  const size = 512;
+  const size = 256;
   const colC = makeCanvas(size, size);
   const hC = makeCanvas(size, size);
   const ctx = colC.getContext('2d');
