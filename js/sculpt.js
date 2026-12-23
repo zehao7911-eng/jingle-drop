@@ -211,7 +211,7 @@ export function createSculptedBoughTier({
   radius = 2.0,
   height = 1.6,
   lobes = 7,
-  lobeDepth = 0.26,
+  lobeDepth = 0.21,
   droop = 0.42,
   phase = 0,
   seed = 1,
@@ -220,19 +220,18 @@ export function createSculptedBoughTier({
   hueVariant = 0
 } = {}) {
   const segR = lobes * segMult;
-  // 4 profile rings with tucked dark underside -> lush volumetric 3D form at half the triangle count!
   const profile = [
     { u: 0.0, rMult: 0.08, yMult: 1.0, ao: 0.92, lobeAmt: 0.08 },
-    { u: 0.45, rMult: 0.62, yMult: 0.52, ao: 0.88, lobeAmt: 0.62 },
+    { u: 0.45, rMult: 0.64, yMult: 0.52, ao: 0.88, lobeAmt: 0.60 },
     { u: 0.86, rMult: 1.0, yMult: 0.02, ao: 1.0, lobeAmt: 1.0 },
-    { u: 1.0, rMult: 0.18, yMult: 0.08, ao: 0.25, lobeAmt: 0.16 }
+    { u: 1.0, rMult: 0.20, yMult: 0.08, ao: 0.28, lobeAmt: 0.16 }
   ];
 
-  // Rich painterly variety across boreal pine, frosted blue-spruce & alpine cedar!
+  // Deep velvety Nordic boreal conifer palettes (lets golden village lanterns & warm roofs POP dramatically!)
   const palettes = [
-    [0x0b2220, 0x194e3e, 0x2c6e55],
-    [0x0d232b, 0x1e5356, 0x357574],
-    [0x0e241b, 0x1e573b, 0x347852]
+    [0x091f1d, 0x17483a, 0x2a6952], // Deep Boreal Spruce
+    [0x0c212b, 0x1c4f57, 0x357479], // Frosted Alpine Blue-Spruce
+    [0x0c2219, 0x1c5236, 0x32724d]  // Rich Woodland Cedar
   ];
   const pal = palettes[hueVariant % palettes.length];
   const cShadow = new THREE.Color(pal[0]);
@@ -251,15 +250,15 @@ export function createSculptedBoughTier({
       const t = j / segR;
       const ang = t * Math.PI * 2;
       const lobeCos = 0.5 + 0.5 * Math.cos(ang * lobes + phase);
-      const lobe = Math.pow(lobeCos, 1.25);
-      const organic = 1.0 + 0.08 * Math.sin(ang * 3.0 + seed * 1.7) + 0.05 * Math.cos(ang * 5.0 - seed);
+      const lobe = Math.pow(lobeCos, 1.15);
+      const organic = 1.0 + 0.09 * Math.sin(ang * 3.0 + seed * 1.7) + 0.06 * Math.cos(ang * 5.0 - seed);
 
       const r = radius * pr.rMult * organic * (1.0 - lobeDepth * pr.lobeAmt * (1.0 - lobe));
       const tipDroop = -droop * lobe * pr.lobeAmt * (ri === 2 ? 1.0 : 0.4);
       const y = yBase + height * pr.yMult + tipDroop;
 
       verts.push(Math.cos(ang) * r, y, Math.sin(ang) * r);
-      uvs.push(t, pr.u);
+      uvs.push(t * 2.0, pr.u);
 
       if (pr.ao < 0.6) {
         tmpC.lerpColors(cShadow, cMid, pr.ao / 0.6);
@@ -290,19 +289,20 @@ export function createSculptedBoughTier({
 
   let snowGeo = null;
   if (includeSnow) {
-    // Plush, broad pillowy 3D snow blankets draped generously across upper boughs (no skinny stripe lines!)
+    // Organic sculpted snow cushions perched gracefully on the UPPER 55% of each evergreen bough
+    // (exposes lush dark textured pine needles around the lower bough fringe -> zero stark white sawtooth!)
     const snowProf = [
-      { rMult: 0.08, yMult: 1.04, thick: 0.16, lobeAmt: 0.10, colT: 1.0 },
-      { rMult: 0.62, yMult: 0.56, thick: 0.22, lobeAmt: 0.64, colT: 0.90 },
-      { rMult: 0.96, yMult: 0.10, thick: 0.18, lobeAmt: 0.96, colT: 0.62 },
-      { rMult: 0.92, yMult: -0.02, thick: 0.02, lobeAmt: 0.92, colT: 0.20 }
+      { rMult: 0.08, yMult: 1.03, thick: 0.14, lobeAmt: 0.10, colT: 1.0 },
+      { rMult: 0.54, yMult: 0.62, thick: 0.20, lobeAmt: 0.56, colT: 0.92 },
+      { rMult: 0.78, yMult: 0.30, thick: 0.15, lobeAmt: 0.85, colT: 0.68 },
+      { rMult: 0.72, yMult: 0.20, thick: 0.01, lobeAmt: 0.82, colT: 0.24 }
     ];
     const sVerts = [];
     const sUvs = [];
     const sCols = [];
     const sIdx = [];
-    const sCrest = new THREE.Color(0xf4f6fc);
-    const sEdge = new THREE.Color(0xb6c6e8);
+    const sCrest = new THREE.Color(0xf6f7fc);
+    const sEdge = new THREE.Color(0xaabce2);
 
     for (let ri = 0; ri < snowProf.length; ri++) {
       const pr = snowProf[ri];
@@ -310,18 +310,17 @@ export function createSculptedBoughTier({
         const t = j / segR;
         const ang = t * Math.PI * 2;
         const lobeCos = 0.5 + 0.5 * Math.cos(ang * lobes + phase);
-        const lobe = Math.pow(lobeCos, 1.15);
-        const organic = 1.0 + 0.08 * Math.sin(ang * 3.0 + seed * 1.7) + 0.05 * Math.cos(ang * 5.0 - seed);
+        const lobe = Math.pow(lobeCos, 1.1);
+        const organic = 1.0 + 0.09 * Math.sin(ang * 3.0 + seed * 1.7) + 0.06 * Math.cos(ang * 5.0 - seed);
 
-        // Broad scalloped snow canopy hugging the boughs organically!
-        const snowReach = 0.86 + 0.18 * lobe;
-        const r = radius * pr.rMult * organic * (1.0 - (lobeDepth * 0.92) * pr.lobeAmt * (1.0 - lobe)) * snowReach;
-        const tipDroop = -droop * lobe * pr.lobeAmt * (ri >= 2 ? 0.92 : 0.42);
-        const pillowLift = pr.thick * (0.72 + 0.44 * lobe);
+        const snowReach = 0.84 + 0.18 * lobe;
+        const r = radius * pr.rMult * organic * (1.0 - (lobeDepth * 0.95) * pr.lobeAmt * (1.0 - lobe)) * snowReach;
+        const tipDroop = -droop * lobe * pr.lobeAmt * (ri >= 2 ? 0.68 : 0.36);
+        const pillowLift = pr.thick * (0.68 + 0.42 * lobe);
         const y = yBase + height * pr.yMult + tipDroop + pillowLift;
 
         sVerts.push(Math.cos(ang) * r, y, Math.sin(ang) * r);
-        sUvs.push(t, ri / (snowProf.length - 1));
+        sUvs.push(t * 2.0, ri / (snowProf.length - 1));
         tmpC.lerpColors(sEdge, sCrest, pr.colT);
         sCols.push(tmpC.r, tmpC.g, tmpC.b);
       }
@@ -403,7 +402,7 @@ export function createSculptedPineArchetype(variant = 0) {
       radius: cfg.r,
       height: cfg.h,
       lobes: cfg.lobes,
-      lobeDepth: 0.28,
+      lobeDepth: 0.21,
       droop: cfg.droop,
       phase: idx * 0.72 + variant * 1.1,
       seed: variant * 11 + idx * 3 + 1,
@@ -657,11 +656,20 @@ export function createSculptedReindeer(m, createGlowSprite, isRudolph = false) {
   const deer = new THREE.Group();
 
   const furMat = new THREE.MeshStandardMaterial({
-    color: isRudolph ? 0x8c5630 : 0x794b2b,
-    roughness: 0.78,
+    color: isRudolph ? 0xffe4cc : 0xe8d0bc,
+    map: m.reindeerFurPack.map,
+    normalMap: m.reindeerFurPack.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.80,
     metalness: 0.02
   });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe8d5bc, roughness: 0.86 });
+  const bellyMat = new THREE.MeshStandardMaterial({
+    color: 0xf4e8d8,
+    map: m.shearlingFurPack.map,
+    normalMap: m.shearlingFurPack.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.88
+  });
   const antlerMat = new THREE.MeshStandardMaterial({ color: 0xdccab0, roughness: 0.54 });
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x120f14, roughness: 0.1, metalness: 0.2 });
   const whiteGlint = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -906,20 +914,24 @@ export function createHeroSleighRig(m, createGiftMesh, createStarMesh, createGlo
 
   const lacquerMat = new THREE.MeshStandardMaterial({
     color: 0xa6192a,
-    roughness: 0.28,
+    roughness: 0.26,
     metalness: 0.22,
-    envMapIntensity: 1.25
+    envMapIntensity: 1.32
   });
   const filigreeMat = new THREE.MeshStandardMaterial({
-    map: m.sleighFiligreeTex,
-    roughness: 0.32,
-    metalness: 0.30,
-    envMapIntensity: 1.2
+    map: m.sleighFiligreePack.map,
+    normalMap: m.sleighFiligreePack.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.28,
+    metalness: 0.34,
+    envMapIntensity: 1.35
   });
   const velvetMat = new THREE.MeshStandardMaterial({
-    color: 0x164a35,
-    roughness: 0.85,
-    metalness: 0.04
+    map: m.velvetQuiltPack.map,
+    normalMap: m.velvetQuiltPack.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.82,
+    metalness: 0.06
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xf4cd6a,
@@ -1205,12 +1217,18 @@ export function createHeroSleighRig(m, createGiftMesh, createStarMesh, createGlo
   nutHat.position.set(0.46, 1.78, 0.60);
   sleighGroup.add(nutBody, nutHead, nutHat);
 
-  // 5. Sculpted Feature-Film Santa Claus (Regal Velvet Capelet + Curved Hat + Sculpted Hair/Beard!)
+  // 5. Sculpted Feature-Film Santa Claus (Regal Velvet Capelet + Curved Hat + Fluffy Shearling Fur!)
   const santa = new THREE.Group();
   santa.position.set(0.16, 0.58, -0.22);
 
   const coatMat = new THREE.MeshStandardMaterial({ color: 0xb81a2c, roughness: 0.58 });
-  const plushFurMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e8, roughness: 0.88 });
+  const plushFurMat = new THREE.MeshStandardMaterial({
+    color: 0xfaf5ee,
+    map: m.shearlingFurPack.map,
+    normalMap: m.shearlingFurPack.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.90
+  });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7c5a3, roughness: 0.62 });
   const cheekMat = new THREE.MeshStandardMaterial({ color: 0xe6887c, roughness: 0.68 });
   const leatherDark = new THREE.MeshStandardMaterial({ color: 0x261a16, roughness: 0.46 });
