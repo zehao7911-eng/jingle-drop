@@ -10,11 +10,12 @@ import {
   createGiftMesh,
   createCottage,
   createGarlandArchway,
-  createRoadFenceSegment,
+  createInstancedPineForest,
+  createInstancedRoadFences,
+  mergeGroupByMaterial,
   createMarketStall,
   createFloatingBell,
   createGrandTree,
-  createPineTree,
   createCandyLamp,
   createSnowman,
   createAimVisualizer
@@ -97,7 +98,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false, // MSAA handled inside CinematicPostFX HDR scene target!
   powerPreference: 'high-performance'
 });
-const dpr = Math.min(window.devicePixelRatio || 1, 2);
+const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -122,28 +123,29 @@ const camera = new THREE.PerspectiveCamera(
 );
 
 // Rich High-Contrast Nordic Twilight Lighting (deep cobalt shadows -> warm amber lanterns POP!)
-const hemiLight = new THREE.HemisphereLight(0x4b74b8, 0x101c38, 0.62);
+const hemiLight = new THREE.HemisphereLight(0x4b74b8, 0x101c38, 0.65);
 scene.add(hemiLight);
 
 const moonDirLight = new THREE.DirectionalLight(0xaad0ff, 1.25);
 moonDirLight.position.set(34, 60, 28);
 moonDirLight.castShadow = true;
-moonDirLight.shadow.mapSize.set(1024, 1024);
+const shadowRes = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 512 : 1024;
+moonDirLight.shadow.mapSize.set(shadowRes, shadowRes);
 moonDirLight.shadow.camera.near = 10;
-moonDirLight.shadow.camera.far = 160;
-moonDirLight.shadow.camera.left = -46;
-moonDirLight.shadow.camera.right = 46;
-moonDirLight.shadow.camera.top = 46;
-moonDirLight.shadow.camera.bottom = -46;
+moonDirLight.shadow.camera.far = 145;
+moonDirLight.shadow.camera.left = -38;
+moonDirLight.shadow.camera.right = 38;
+moonDirLight.shadow.camera.top = 38;
+moonDirLight.shadow.camera.bottom = -38;
 moonDirLight.shadow.bias = -0.0005;
 scene.add(moonDirLight);
 scene.add(moonDirLight.target);
 
-// Pooled Real Warm Amber PointLights (6 moving physical warm lights bathing snow, fences & cottages!)
-const WARM_POOL_SIZE = 6;
+// Pooled Real Warm Amber PointLights (3 fast physical warm lights nearest Santa!)
+const WARM_POOL_SIZE = 3;
 const warmLightPool = [];
 for (let i = 0; i < WARM_POOL_SIZE; i++) {
-  const pl = new THREE.PointLight(0xff9e3d, 0, 22, 1.6);
+  const pl = new THREE.PointLight(0xff9e3d, 0, 25, 1.5);
   scene.add(pl);
   warmLightPool.push(pl);
 }
@@ -286,6 +288,11 @@ function buildTerrain() {
   plazaRim.position.set(PLAZA_CENTER.x, 0.1, PLAZA_CENTER.z);
   terrainGroup.add(plazaRim);
 
+  // Static village props group (merged cleanly by material into ~12 draw calls!)
+  const staticPropsGroup = new THREE.Group();
+  const pineSpecs = [];
+  const fenceSpecs = [];
+
   // 4. Overhead Glowing Garland Archways with Real Warm Light Anchors!
   const archZs = [-16, -68, -118, -170, -220];
   archZs.forEach((az) => {
@@ -294,53 +301,44 @@ function buildTerrain() {
     const arch = createGarlandArchway(12.2, 10.8);
     arch.position.set(cx, 0, az);
     arch.rotation.y = yaw;
-    terrainGroup.add(arch);
-    staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.6, az), intensity: 6.5 });
+    staticPropsGroup.add(arch);
+    staticLightAnchors.push({ pos: new THREE.Vector3(cx, 7.6, az), intensity: 7.5 });
   });
 
-  // 5. Dense Forested Valley, Candy Lampposts, Snow-Capped Wooden Railings & Market Stalls!
+  // 5. Dense Forested Valley (InstancedMesh!), Candy Lampposts, Snow-Capped Wooden Railings & Market Stalls!
   for (let z = 12; z >= -226; z -= 11) {
     const cx = getValleyX(z);
     const yaw = Math.atan(getValleySlope(z));
 
-    // Alternating ornate lamppost + warm physical light anchor
     if (z <= -4 && z >= -220 && Math.abs(z) % 22 < 11) {
       const lampL = createCandyLamp();
       lampL.position.set(cx - 5.9, 0, z);
       lampL.rotation.y = yaw;
-      terrainGroup.add(lampL);
-      staticLightAnchors.push({ pos: new THREE.Vector3(cx - 5.0, 4.2, z), intensity: 5.5 });
+      staticPropsGroup.add(lampL);
+      staticLightAnchors.push({ pos: new THREE.Vector3(cx - 5.0, 4.2, z), intensity: 6.5 });
 
       const lampR = createCandyLamp();
       lampR.position.set(cx + 5.9, 0, z - 5.5);
       lampR.rotation.y = yaw + Math.PI;
-      terrainGroup.add(lampR);
-      staticLightAnchors.push({ pos: new THREE.Vector3(cx + 5.0, 4.2, z - 5.5), intensity: 5.5 });
+      staticPropsGroup.add(lampR);
+      staticLightAnchors.push({ pos: new THREE.Vector3(cx + 5.0, 4.2, z - 5.5), intensity: 6.5 });
     }
 
-    // Snow-capped rustic roadside wooden railings hugging the curves!
     if (z <= -8 && z >= -214 && Math.abs(z) % 22 >= 11) {
       [-1, 1].forEach((side) => {
-        const fence = createRoadFenceSegment(6.4);
-        fence.position.set(cx + side * 5.6, 0, z);
-        fence.rotation.y = yaw;
-        terrainGroup.add(fence);
+        fenceSpecs.push({ x: cx + side * 5.6, z, rotY: yaw });
       });
     }
 
-    // Lush Dense Multi-Row Sculpted Evergreen Fir Forest Walls hugging both valley hills!
     [-1, 1].forEach((side) => {
       for (let k = 0; k < 4; k++) {
         const px = cx + side * (16.5 + k * 7.8 + ((Math.abs(z * 13 + k * 7) % 10) * 0.55));
         const pz = z + ((k * 4.5 + side * 3.2) % 8);
         const pScale = 1.0 + ((Math.abs(z * 7 + k * 19) % 10) * 0.14);
         const decorated = k === 0 && (Math.abs(z) % 22 < 11);
-        const pine = createPineTree(pScale, decorated);
-        // Elevate outer hillside pines organically with the slope!
         const dist = Math.abs(px - cx);
         const hillY = dist > 18 ? Math.pow(Math.min((dist - 18) / 30, 2.2), 2) * 8.2 : 0;
-        pine.position.set(px, Math.max(0, hillY - 0.35), pz);
-        terrainGroup.add(pine);
+        pineSpecs.push({ x: px, y: Math.max(0, hillY - 0.35), z: pz, scale: pScale, decorated });
       }
     });
   }
@@ -357,8 +355,8 @@ function buildTerrain() {
     const cx = getValleyX(st.z);
     stall.position.set(cx + st.side * 8.6, 0, st.z);
     stall.rotation.y = st.side > 0 ? -Math.PI * 0.52 : Math.PI * 0.52;
-    terrainGroup.add(stall);
-    staticLightAnchors.push({ pos: new THREE.Vector3(cx + st.side * 8.2, 2.8, st.z), intensity: 4.5 });
+    staticPropsGroup.add(stall);
+    staticLightAnchors.push({ pos: new THREE.Vector3(cx + st.side * 8.2, 2.8, st.z), intensity: 5.5 });
   });
 
   // Lush triple pine forest amphitheater framing the Grand Starlight Square & hillside!
@@ -370,11 +368,15 @@ function buildTerrain() {
       const px = PLAZA_CENTER.x + Math.cos(a) * r;
       const pz = PLAZA_CENTER.z + Math.sin(a) * r;
       if (pz > PLAZA_CENTER.z + 21 && Math.abs(px) < 14) continue;
-      const pine = createPineTree((ring === 0 ? 1.35 : ring === 1 ? 1.9 : 2.3) + (i % 3) * 0.25, ring === 0 && i % 3 === 0);
       const distFromCenter = Math.hypot(px - PLAZA_CENTER.x, pz - PLAZA_CENTER.z);
       const slopeLift = distFromCenter > 36 ? Math.min((distFromCenter - 36) * 0.22, 7.5) : 0;
-      pine.position.set(px, slopeLift, pz);
-      terrainGroup.add(pine);
+      pineSpecs.push({
+        x: px,
+        y: slopeLift,
+        z: pz,
+        scale: (ring === 0 ? 1.35 : ring === 1 ? 1.9 : 2.3) + (i % 3) * 0.25,
+        decorated: ring === 0 && i % 3 === 0
+      });
     }
   }
 
@@ -392,8 +394,22 @@ function buildTerrain() {
     const sm = createSnowman(0.95);
     sm.group.position.set(getValleyX(sz) + ox, 0, sz);
     sm.group.rotation.y = rot;
-    terrainGroup.add(sm.group);
+    staticPropsGroup.add(sm.group);
   });
+
+  // Batch ALL lamps, archways, market stalls & roadside snowmen into ~12 draw calls!
+  mergeGroupByMaterial(staticPropsGroup);
+  terrainGroup.add(staticPropsGroup);
+
+  // Build ALL 270+ sculpted branch-frond pine trees in just 4 InstancedMesh draw calls!
+  const pineForest = createInstancedPineForest(pineSpecs);
+  terrainGroup.add(pineForest);
+  reflector.registerHidden(pineForest);
+
+  // Build ALL roadside snow-capped railings in just 2 InstancedMesh draw calls!
+  const roadFences = createInstancedRoadFences(fenceSpecs, 6.4);
+  terrainGroup.add(roadFences);
+  reflector.registerHidden(roadFences);
 
   scene.add(terrainGroup);
 }
@@ -698,9 +714,29 @@ function pulseComboBadge() {
 }
 
 // ---------------------------------------------------------------------------
-// Luminous Sprite Particles, Hearth Bursts, Shockwaves & 3D Fireworks
+// Zero-GC Pooled Luminous Sprite Particles, Hearth Bursts, Shockwaves & 3D Fireworks
 // ---------------------------------------------------------------------------
 const CONFETTI_COLORS = [0xff4d64, 0xffdf66, 0x3ef5a8, 0x66d4ff, 0xf472ff, 0xffffff];
+const particleMatCache = new Map();
+
+function getCachedSpriteMat(sprite, color) {
+  const key = `${sprite.uuid}_${color}`;
+  let mat = particleMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.SpriteMaterial({
+      map: sprite,
+      color,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    particleMatCache.set(key, mat);
+  }
+  return mat;
+}
+
+const MAX_PARTICLES = 180;
 
 function spawnSpriteParticle(origin, vel, {
   color = 0xffe478,
@@ -709,19 +745,13 @@ function spawnSpriteParticle(origin, vel, {
   gravity = 9.0,
   sprite = texPack.starSparkSprite
 } = {}) {
-  const mat = new THREE.SpriteMaterial({
-    map: sprite,
-    color,
-    transparent: true,
-    opacity: 0.96,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
+  if (particles.length >= MAX_PARTICLES) return;
+  const mat = getCachedSpriteMat(sprite, color);
   const s = new THREE.Sprite(mat);
   s.position.copy(origin);
   s.scale.set(scale, scale, 1);
   worldGroup.add(s);
-  particles.push({ mesh: s, mat, vel, life, maxLife: life, baseScale: scale, gravity });
+  particles.push({ mesh: s, vel, life, maxLife: life, baseScale: scale, gravity });
 }
 
 function spawnConfettiBurst(origin, count = 20, speedScale = 1, goldOnly = false) {
@@ -1306,6 +1336,12 @@ function updateGifts(dt) {
 // ---------------------------------------------------------------------------
 function updateWorldEntities(dt) {
   for (const c of cottages) {
+    // Distance culling for cottages far behind/ahead keeps GPU draw calls ultra-low!
+    const dz = c.group.position.z - state.sleighPos.z;
+    const inViewBand = state.act === 3 ? (c.group.position.z < -175) : (dz < 22 && dz > -135);
+    c.group.visible = inViewBand;
+    if (!inViewBand) continue;
+
     c.smokePuffs.forEach((sp) => {
       sp.phase = (sp.phase + dt * 0.48) % 1;
       const p = sp.phase;
@@ -1385,15 +1421,13 @@ function updateWorldEntities(dt) {
     p.life -= dt;
     if (p.life <= 0) {
       worldGroup.remove(p.mesh);
-      p.mat.dispose();
       particles.splice(i, 1);
       continue;
     }
     p.vel.y -= p.gravity * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
     const ratio = p.life / p.maxLife;
-    p.mat.opacity = ratio * 0.96;
-    const sc = p.baseScale * (0.4 + ratio * 0.75);
+    const sc = p.baseScale * (ratio * 1.15);
     p.mesh.scale.set(sc, sc, 1);
   }
 
@@ -1839,7 +1873,7 @@ replayBtn.addEventListener('click', () => {
 function handleResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const curDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const curDpr = Math.min(window.devicePixelRatio || 1, 1.5);
   camera.aspect = w / h;
   camera.fov = w < h ? 64 : state.camMode === 'wide' ? 58 : 52;
   camera.updateProjectionMatrix();
@@ -1856,11 +1890,38 @@ handleResize();
 // Main Animation Loop (Planar Reflection Pass + HDR Bloom Post-Processing!)
 // ---------------------------------------------------------------------------
 let lastTime = performance.now();
+let perfFrames = 0;
+let perfAccum = 0;
+let lastRenderStats = { calls: 0, triangles: 0 };
+let adaptiveReduced = false;
+window.__JINGLE_PERF__ = { fps: 60, drawCalls: 0, triangles: 0 };
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Math.min(rawDt, 0.05);
   lastTime = now;
+
+  perfFrames++;
+  perfAccum += rawDt;
+  if (perfAccum >= 0.6) {
+    const fps = Math.round(perfFrames / perfAccum);
+    window.__JINGLE_PERF__ = {
+      fps,
+      drawCalls: lastRenderStats.calls,
+      triangles: lastRenderStats.triangles
+    };
+    canvas.dataset.perf = `${fps}fps|${lastRenderStats.calls}calls|${lastRenderStats.triangles}tris`;
+    // Automatic smooth resolution guard for low-powered GPUs (< 36 fps -> drop DPR to 1.0)
+    if (!adaptiveReduced && fps < 36 && state.elapsed > 2.2) {
+      adaptiveReduced = true;
+      renderer.setPixelRatio(1);
+      postfx.setSize(window.innerWidth, window.innerHeight, 1);
+      reflector.setSize(window.innerWidth * 0.75, window.innerHeight * 0.75);
+    }
+    perfFrames = 0;
+    perfAccum = 0;
+  }
 
   state.elapsed += dt;
   if (state.throwCooldown > 0) state.throwCooldown = Math.max(0, state.throwCooldown - dt);
@@ -1889,16 +1950,18 @@ function animate(now) {
   updateSnowLayer(snowBokeh, dt, snowCx, state.sleighPos.z - 4);
   updateHud();
 
-  // 1. Capture crisp real-time mirror reflection across wet cobblestone road & frozen glacial ice!
+  // 1. Capture crisp 30Hz planar reflection across wet cobblestone road & frozen glacial ice!
   const prevAimVis = aimViz.group.visible;
   aimViz.group.visible = false;
   snowBokeh.points.visible = false;
+  snowMid.points.visible = false;
   reflector.renderReflection(renderer, scene, camera);
   aimViz.group.visible = prevAimVis;
   snowBokeh.points.visible = true;
+  snowMid.points.visible = true;
 
   // 2. Render full HDR scene + Dual-Scale Cinematic Bloom + Filmic Tone Mapping!
-  postfx.render(scene, camera, {
+  lastRenderStats = postfx.render(scene, camera, {
     time: state.elapsed,
     fever: state.feverBlend,
     flash: state.flashIntensity
