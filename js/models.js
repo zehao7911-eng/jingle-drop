@@ -2335,3 +2335,118 @@ export function createSleighRibbonTrail(segments = 22) {
     }
   };
 }
+
+// ---------------------------------------------------------------------------
+// 16. Ornate Gilded Sky-Boost Hoop (Steer Santa's Sleigh Through for Turbo + Points!)
+// ---------------------------------------------------------------------------
+export function createSkyBoostHoop(id, x, y, z, yaw = 0) {
+  const m = getMats();
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  group.rotation.y = yaw;
+
+  const radius = 3.15;
+  // Sculpted brass filigree outer ring wrapped with evergreen boughs & crimson bow!
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.16, 8, 32), m.gold);
+  const pineWrap = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.16, 0.12, 6, 28), m.emeraldVelvet);
+
+  // Shimmering inner starlight speed-portal halo
+  const portalMat = new THREE.MeshBasicMaterial({
+    color: 0xffe98a,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const innerHalo = new THREE.Mesh(new THREE.RingGeometry(radius - 0.65, radius - 0.08, 32), portalMat);
+
+  // Rotating 4-star compass accents around the hoop rim
+  const spinner = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const star = createStarMesh(0.38);
+    star.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0);
+    spinner.add(star);
+  }
+  const topBow = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), m.redLacquer);
+  topBow.position.set(0, radius + 0.24, 0.10);
+
+  const glow = createGlowSprite('warm', 7.4, 0.34);
+  group.add(outerRing, pineWrap, innerHalo, spinner, topBow, glow);
+
+  return {
+    id,
+    group,
+    spinner,
+    portalMat,
+    basePos: new THREE.Vector3(x, y, z),
+    passed: false,
+    phase: id * 1.3,
+    radius
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 17. Mischievous Frost-Gremlin Giant Ice Snowball (Tap to Counter-Shatter or Swerve!)
+// ---------------------------------------------------------------------------
+export function createGremlinSnowball(startPos) {
+  const group = new THREE.Group();
+  group.position.copy(startPos);
+
+  // Faceted glowing frost-crystal giant snowball core
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0xdff6ff,
+    emissive: 0x38c8ff,
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
+    metalness: 0.15,
+    flatShading: true
+  });
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.86, 1), coreMat);
+
+  // Spiky frost shards orbiting the snowball so it reads unmistakably as an active hazard!
+  const spikeMat = new THREE.MeshBasicMaterial({ color: 0x9ef4ff });
+  for (let i = 0; i < 6; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 5), spikeMat);
+    const phi = Math.acos(1 - 2 * ((i + 0.5) / 6));
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+    spike.position.set(
+      Math.sin(phi) * Math.cos(theta) * 0.85,
+      Math.cos(phi) * 0.85,
+      Math.sin(phi) * Math.sin(theta) * 0.85
+    );
+    spike.lookAt(spike.position.clone().multiplyScalar(2));
+    spike.rotateX(Math.PI / 2);
+    core.add(spike);
+  }
+
+  // High-contrast Crimson-Gold Counter-Shatter Target Reticle (always faces camera!)
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xff5a6a,
+    transparent: true,
+    opacity: 0.94,
+    side: THREE.DoubleSide
+  });
+  const targetRing = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.52, 24), ringMat);
+  const pulseRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0a0,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const pulseRing = new THREE.Mesh(new THREE.RingGeometry(1.52, 1.72, 24), pulseRingMat);
+
+  const glow = createGlowSprite('cyan', 4.6, 0.62);
+  group.add(core, targetRing, pulseRing, glow);
+
+  return {
+    group,
+    core,
+    targetRing,
+    pulseRing,
+    pulseRingMat
+  };
+}
