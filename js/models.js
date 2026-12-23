@@ -128,23 +128,24 @@ export function createSkyDome() {
   const group = new THREE.Group();
   group.add(dome);
 
-  // Glowing Winter Moon clearly visible in upper-right twilight sky
+  // Glowing Winter Moon clearly visible in upper-right twilight sky (fog: false so it glows radiantly!)
   const moonGroup = new THREE.Group();
   const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(11, 24, 24),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8 })
+    new THREE.SphereGeometry(9.5, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff8dc, fog: false })
   );
   const haloMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(19, 24, 24),
+    new THREE.SphereGeometry(17.5, 24, 24),
     new THREE.MeshBasicMaterial({
       color: 0xffdf99,
       transparent: true,
-      opacity: 0.22,
-      depthWrite: false
+      opacity: 0.24,
+      depthWrite: false,
+      fog: false
     })
   );
   moonGroup.add(moonMesh, haloMesh);
-  moonGroup.position.set(68, 44, -270);
+  moonGroup.position.set(66, 48, -270);
   group.add(moonGroup);
 
   return { group, uniforms: skyUniforms, moonGroup };
