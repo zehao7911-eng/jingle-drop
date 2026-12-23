@@ -106,6 +106,7 @@ export class CinematicPostFX {
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
 
     const isWebGL2 = renderer.capabilities.isWebGL2;
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     const rtOpts = {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -113,9 +114,10 @@ export class CinematicPostFX {
       type: THREE.HalfFloatType
     };
 
+    // 2x MSAA on desktop (0 on mobile) -> dramatically faster fill-rate while staying razor clean!
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, {
       ...rtOpts,
-      samples: isWebGL2 ? 4 : 0
+      samples: isWebGL2 && !isMobile ? 2 : 0
     });
     this.halfA = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     this.halfB = new THREE.WebGLRenderTarget(1, 1, rtOpts);
@@ -196,10 +198,12 @@ export class CinematicPostFX {
   render(scene, camera, { time = 0, fever = 0, flash = 0 } = {}) {
     const r = this.renderer;
 
-    // 1. Render main 3D HDR scene to MSAA target
+    // 1. Render main 3D HDR scene to MSAA target and capture true 3D draw stats
     r.setRenderTarget(this.sceneRT);
     r.clear();
     r.render(scene, camera);
+    const sceneCalls = r.info.render.calls;
+    const sceneTris = r.info.render.triangles;
 
     // 2. Bright-pass extract into half-res
     this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
@@ -235,5 +239,7 @@ export class CinematicPostFX {
     this.compositeMat.uniforms.uFever.value = fever;
     this.compositeMat.uniforms.uFlash.value = flash;
     this._runPass(this.compositeMat, null);
+
+    return { calls: sceneCalls, triangles: sceneTris };
   }
 }
