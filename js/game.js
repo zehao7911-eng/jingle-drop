@@ -87,6 +87,7 @@ const stageEl = document.getElementById('stage');
 const rotateOverlay = document.getElementById('rotate-overlay');
 const rotateDismissBtn = document.getElementById('rotate-dismiss-btn');
 const canvas = document.getElementById('game-canvas');
+const scorePlaque = document.querySelector('.score-plaque');
 const scoreEl = document.getElementById('score-value');
 const giftsEl = document.getElementById('gifts-value');
 const comboBadge = document.getElementById('combo-badge');
@@ -825,6 +826,8 @@ function updateWarmLightPool(beatPulse) {
 // ---------------------------------------------------------------------------
 // HUD, Rhythm Beat Pulse Strip & Floating Judgment Feedback
 // ---------------------------------------------------------------------------
+const recentPopupSlots = [];
+
 function spawnWorldPopup(worldPos, text, kind = 'nice') {
   tmpProj.copy(worldPos).project(camera);
   if (tmpProj.z > 1) return;
@@ -832,14 +835,56 @@ function spawnWorldPopup(worldPos, text, kind = 'nice') {
   const sx = (tmpProj.x * 0.5 + 0.5) * rect.width;
   const sy = (-tmpProj.y * 0.5 + 0.5) * rect.height;
 
+  const padX = Math.min(96, rect.width * 0.27);
+  const clampedX = Math.max(padX, Math.min(rect.width - padX, sx));
+  let clampedY = Math.max(106, Math.min(rect.height - 96, sy));
+
+  // Smart anti-stacking stagger so simultaneous reward badges never overlap!
+  const nowMs = performance.now();
+  for (let i = recentPopupSlots.length - 1; i >= 0; i--) {
+    if (nowMs - recentPopupSlots[i].t > 520) {
+      recentPopupSlots.splice(i, 1);
+    }
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    let collided = false;
+    for (const slot of recentPopupSlots) {
+      if (Math.abs(slot.x - clampedX) < 110 && Math.abs(slot.y - clampedY) < 34) {
+        clampedY = Math.max(104, clampedY - 36);
+        collided = true;
+      }
+    }
+    if (!collided) break;
+  }
+  recentPopupSlots.push({ x: clampedX, y: clampedY, t: nowMs });
+
+  // Cap simultaneous reward popups cleanly during Supernova rapid-tap bursts
+  const existing = popupLayer.querySelectorAll('.world-popup');
+  if (existing.length >= 5) {
+    existing[0].remove();
+  }
+
   const el = document.createElement('div');
   el.className = `world-popup ${kind}`;
-  el.textContent = text;
-  const padX = Math.min(92, rect.width * 0.28);
-  el.style.left = `${Math.max(padX, Math.min(rect.width - padX, sx))}px`;
-  el.style.top = `${Math.max(92, Math.min(rect.height - 76, sy))}px`;
+
+  // Split "+500 PERFECT!" cleanly into bold tabular score + crisp uppercase tag
+  const m = /^(\+\d[\d,]*)\s+(.+)$/.exec(text);
+  if (m) {
+    const ptsSpan = document.createElement('span');
+    ptsSpan.className = 'wp-pts';
+    ptsSpan.textContent = m[1];
+    const tagSpan = document.createElement('span');
+    tagSpan.className = 'wp-tag';
+    tagSpan.textContent = m[2];
+    el.append(ptsSpan, tagSpan);
+  } else {
+    el.textContent = text;
+  }
+
+  el.style.left = `${clampedX}px`;
+  el.style.top = `${clampedY}px`;
   popupLayer.appendChild(el);
-  window.setTimeout(() => el.remove(), 980);
+  window.setTimeout(() => el.remove(), 940);
 }
 
 function showBeatJudge(grade) {
@@ -877,7 +922,7 @@ function showActToast(title, subtitle) {
   window.clearTimeout(showActToast._tid);
   showActToast._tid = window.setTimeout(() => {
     actToast.classList.add('hidden');
-  }, 2450);
+  }, 1900);
 }
 
 function updateBeatBarUI(beat) {
@@ -919,8 +964,16 @@ const hudCache = {
 
 function updateHud() {
   if (hudCache.score !== state.score) {
+    const gained = state.score > hudCache.score && hudCache.score >= 0;
     hudCache.score = state.score;
     scoreEl.textContent = state.score.toLocaleString();
+    if (gained && scorePlaque) {
+      scorePlaque.classList.remove('bump');
+      void scorePlaque.offsetWidth;
+      scorePlaque.classList.add('bump');
+      window.clearTimeout(updateHud._scoreTid);
+      updateHud._scoreTid = window.setTimeout(() => scorePlaque.classList.remove('bump'), 150);
+    }
   }
   if (hudCache.gifts !== state.giftsDelivered) {
     hudCache.gifts = state.giftsDelivered;
@@ -1602,15 +1655,18 @@ function awardComboAndFever(isSpecial = false, timing = null) {
   if (state.combo > state.bestCombo) state.bestCombo = state.combo;
   pulseComboBadge();
 
-  // Exciting rhythm streak milestones & celebratory Northern Lights sky swells!
+  // Exciting rhythm streak milestones, celebratory fanfare & Northern Lights sky swells!
   if (state.combo === 5) {
     state.auroraPulse = 1.0;
+    audio.playComboMilestone(5);
     showActToast('5× GROOVE!', 'Harmony chords unlocked — keep the beat!');
   } else if (state.combo === 10) {
     state.auroraPulse = 1.0;
+    audio.playComboMilestone(10);
     showActToast('10× SYMPHONY!', 'Full Christmas orchestra blazing!');
   } else if (state.combo === 15) {
     state.auroraPulse = 1.0;
+    audio.playComboMilestone(15);
     showActToast('15× MAESTRO!', 'Unstoppable holiday rhythm legend!');
   }
 
@@ -2485,14 +2541,32 @@ function finishRun() {
   resultRibbon.textContent = `♪ ${tempoCfg.label} (${tempoCfg.bpm} BPM) • COMPLETE`;
   resultGrade.textContent = grade;
   resultGrade.dataset.grade = grade;
+  resultGrade.classList.remove('stamp');
+  void resultGrade.offsetWidth;
+  resultGrade.classList.add('stamp');
   resultRank.textContent = rank;
   resultSubtitle.textContent = sub;
-  resultScore.textContent = state.score.toLocaleString();
   newBestTag.classList.toggle('hidden', !isNewBest);
+
+  // Smooth celebratory score roll-up on the end-of-run card!
+  const finalScoreVal = state.score;
+  const rollStart = performance.now();
+  const rollDur = 620;
+  const stepRoll = (nowTs) => {
+    if (state.mode !== 'FINISHED') return;
+    const p = Math.min(1, (nowTs - rollStart) / rollDur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    resultScore.textContent = Math.round(finalScoreVal * eased).toLocaleString();
+    if (p < 1) requestAnimationFrame(stepRoll);
+  };
+  resultScore.textContent = finalScoreVal > 0 ? '0' : '0';
+  if (finalScoreVal > 0) requestAnimationFrame(stepRoll);
 
   const tags = [];
   if (isFullCombo) tags.push('<span class="mastery-tag fc">★ FULL COMBO</span>');
   if (isRhythmMaster) tags.push('<span class="mastery-tag rm">✦ RHYTHM MASTER</span>');
+  if (state.hoopsCleared >= 2) tags.push(`<span class="mastery-tag hoop">⚡ ${state.hoopsCleared} SKY HOOPS</span>`);
+  if (state.snowballsShattered >= 1) tags.push(`<span class="mastery-tag counter">❄️ ${state.snowballsShattered} COUNTERS</span>`);
   resultBadges.innerHTML = tags.join('');
   resultBadges.classList.toggle('hidden', tags.length === 0);
 
@@ -2755,12 +2829,14 @@ function toggleMuteUI() {
 
 camBtn.addEventListener('click', (e) => {
   e.stopPropagation();
+  audio.playUiClick();
   toggleCameraMode();
 });
 
 muteBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   toggleMuteUI();
+  if (!audio.muted) audio.playUiClick();
 });
 
 tempoBtn.addEventListener('click', (e) => {
@@ -2770,10 +2846,12 @@ tempoBtn.addEventListener('click', (e) => {
 });
 
 replayBtn.addEventListener('click', () => {
+  audio.playUiClick();
   resetGame(true);
 });
 
 nextTempoBtn.addEventListener('click', () => {
+  audio.playUiClick();
   const nextKey = TEMPO_MODES[state.tempoKey].next;
   applyTempoSelection(nextKey, false);
   resetGame(true);
